@@ -43,6 +43,13 @@ im.onload = () => (im.decode ? im.decode().then(() => ok(im), () => ok(im)) : ok
 im.onerror = () => bad(new Error("image " + p));
 im.src = S.url(p);
 }));
+S.bitmap = async (p, alpha = false) => {
+if (S.embedded || !window.createImageBitmap || /^Apple/.test(navigator.vendor)) return S.image(p);
+const b = await S.bytes(p);
+try { return await createImageBitmap(new Blob([b], { type: "image/" + p.split(".").pop() }), { premultiplyAlpha: alpha ? "premultiply" : "none", colorSpaceConversion: "none" }); } catch (e) { return S.image(p); }
+};
+S.wide = (im) => im.naturalWidth || im.width;
+S.breath = () => new Promise((ok) => setTimeout(ok, 0));
 (() => {
 const again = (im) => { const u = im.src; if (!u || im.tried === u) return; im.tried = u; setTimeout(() => { if (im.src === u) im.src = u; }, 900); };
 document.addEventListener("error", (e) => { if (e.target instanceof HTMLImageElement) again(e.target); }, true);
@@ -52,7 +59,7 @@ S.renew = (coming, clear) => { const t = setTimeout(clear, 150); return coming.f
 S.pixels = (im) => {
 const own = im.file && S.vp8l(im.file); if (own) return own;
 const c = document.createElement("canvas");
-c.width = im.naturalWidth; c.height = im.naturalHeight;
+c.width = S.wide(im); c.height = im.naturalHeight || im.height;
 const g = c.getContext("2d", { willReadFrequently: true, colorSpace: "srgb" });
 g.drawImage(im, 0, 0);
 const d = g.getImageData(0, 0, c.width, c.height).data;
@@ -61,10 +68,11 @@ return d;
 };
 S.loop = (() => {
 const set = new Set();
-let id = 0, last = 0;
+let id = 0, last = 0, usual = 0.016;
 const tick = (t) => {
 id = 0;
-const dt = Math.min(0.05, (t - last) / 1000 || 0.016);
+const gap = Math.max(0.001, (t - last) / 1000), dt = Math.min(gap, 0.4, Math.max(0.05, usual * 1.5));
+usual += (Math.min(gap, 0.4) - usual) * 0.3;
 last = t;
 for (const f of Array.from(set)) if (f(t / 1000, dt) === false) set.delete(f);
 if (set.size) id = requestAnimationFrame(tick);
@@ -147,7 +155,72 @@ gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, linear ? gl.LINEAR : gl.N
 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 },
+pause: (d) => (d < 30 ? 4 : d < 120 ? 10 : 25),
+async settled(gl) {
+const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), t = performance.now(); if (f) gl.flush();
+do await new Promise((ok) => setTimeout(ok, S.gl.pause(performance.now() - t))); while (f && !gl.isContextLost() && performance.now() - t < 1500 && gl.getSyncParameter(f, gl.SYNC_STATUS) !== gl.SIGNALED);
+if (f) gl.deleteSync(f);
+},
+software(gl) {
+try { let r = gl.getParameter(gl.RENDERER); const x = /webkit/i.test(r) && gl.getExtension("WEBGL_debug_renderer_info"); if (x) r = gl.getParameter(x.UNMASKED_RENDERER_WEBGL); return /swiftshader|llvmpipe|softpipe|basic render|software/i.test(r); } catch (e) { return false; }
+},
 bind(gl, unit, tex, loc) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(loc, unit); },
+};
+S.scrolled = -1e9; window.addEventListener("scroll", () => { S.scrolled = performance.now(); }, { passive: true, capture: true });
+S.paces = [];
+S.Pace = class {
+constructor(gl, again) {
+Object.assign(this, { gl, again, q: S.gl.software(gl) ? 0.3 : 1, part: null, sharp: true, ms: [], cost: 0, wait: 0, timer: 0, next: 0, begun: 0, last: -1e9, frame: null, size: [0, 0], n: [0, 0], full: [0, 0] });
+S.paces.push(this);
+}
+plan(W, H, least = 0) { const q = this.part ? 1 : Math.min(1, Math.max(this.q, least / W)); this.full = [W, H]; return (this.n = q < 1 ? [W, H].map((v) => Math.max(2, Math.round(v * q))) : [W, H]); }
+open() {
+const gl = this.gl, [W, H] = this.full, p = this.part;
+if (!p && this.n[0] === W) gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+else {
+if (!this.frame) { this.frame = gl.createFramebuffer(); this.store = gl.createRenderbuffer(); }
+gl.bindFramebuffer(gl.FRAMEBUFFER, this.frame);
+if (this.size[0] !== W || this.size[1] !== H) { this.size = [W, H]; gl.bindRenderbuffer(gl.RENDERBUFFER, this.store); gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, W, H); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, this.store); }
+}
+gl.viewport(0, 0, this.n[0], this.n[1]);
+if (p) { const y = Math.floor((H * p[0]) / p[1]); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, y, W, Math.floor((H * (p[0] + 1)) / p[1]) - y); }
+}
+close() {
+const gl = this.gl, [W, H] = this.full, [w, h] = this.n, p = this.part, t = performance.now(), q = this.q;
+clearTimeout(this.timer); cancelAnimationFrame(this.next);
+if (p) {
+gl.disable(gl.SCISSOR_TEST);
+if (p[0] < p[1] - 1) { gl.flush(); this.next = requestAnimationFrame(() => this.strip(p[0] + 1, p[1])); return; }
+}
+this.sharp = w === W;
+if (p || w < W) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.frame); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null); gl.blitFramebuffer(0, 0, w, h, 0, 0, W, H, gl.COLOR_BUFFER_BIT, w < W ? gl.LINEAR : gl.NEAREST); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
+if (p) return;
+const gap = t - this.last;
+if (w < W) this.timer = setTimeout(() => this.finish(), gap > 1200 ? 180 : S.clamp(gap * 2.5, 180, 1500));
+if (gap > 500) this.begun = t;
+this.last = t;
+if (this.wait || t - this.begun < 250) return;
+const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (!f) return;
+gl.flush();
+const look = () => {
+const d = performance.now() - t;
+if (!gl.isContextLost() && d < 1500 && gl.getSyncParameter(f, gl.SYNC_STATUS) !== gl.SIGNALED) { this.wait = setTimeout(look, S.gl.pause(d)); return; }
+this.wait = 0; gl.deleteSync(f); this.cost = d / (w * h); if (q === this.q) this.took(d);
+};
+this.wait = setTimeout(look, 4);
+}
+finish() {
+const calm = performance.now() - S.scrolled, wait = this.away() ? 600 : calm < 250 ? 270 - calm : 0; if (wait) { this.timer = setTimeout(() => this.finish(), wait); return; }
+this.strip(0, this.cost ? S.clamp(Math.ceil((this.cost * this.full[0] * this.full[1]) / 40), 1, 24) : 24);
+}
+strip(k, n) { if (this.away()) { this.finish(); return; } this.part = [k, n]; try { this.again(k); } finally { this.part = null; } }
+away() { const b = this.gl.canvas.getBoundingClientRect(); return b.bottom < 0 || b.top > window.innerHeight; }
+took(d) {
+const v = this.ms, k = v.push(d), least = (n) => (k < n ? 0 : Math.min(...v.slice(-n))), late = least(2) > 100 ? least(2) : least(3); if (k > 12) v.shift();
+if (late > 26 && this.q > 0.3) this.set(this.q * Math.sqrt(14 / late));
+else if (k >= 12 && this.q < 1 && Math.max(...v) < 9) this.set(this.q * 1.25);
+}
+set(q) { this.q = S.clamp(q, 0.3, 1); this.ms = []; }
 };
 S.VS_FULL = "void main(){vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);gl_Position=vec4(p,0.,1.);}";
 S.half = (v) => {
@@ -186,7 +259,7 @@ S.bytes = (p) => {
 const u = S.url(p);
 return u.startsWith("data:") ? Promise.resolve(S.b64(u.slice(u.indexOf(",") + 1))) : S.twice(() => fetch(u).then((r) => { if (!r.ok) throw new Error(p); return r.arrayBuffer(); }).then((b) => new Uint8Array(b)));
 };
-S.raster = async (p) => { const [im, other] = await Promise.all([S.image(p), S.altered()]); if (other) im.file = await S.bytes(p); return im; };
+S.raster = async (p) => { const [im, other] = await Promise.all([S.bitmap(p), S.altered()]); if (other) im.file = await S.bytes(p); return im; };
 S.vp8l = (file) => {
 const tag = (o) => String.fromCharCode(...file.subarray(o, o + 4));
 if (tag(0) !== "RIFF" || tag(12) !== "VP8L" || file[20] !== 0x2f) return null;
@@ -396,6 +469,7 @@ this.c = canvas;
 this.opt = Object.assign({ maxDpr: 2, maxPixels: 3.6e6 }, opt);
 this.gl = S.gl.context(canvas);
 if (!this.gl) throw new Error("no WebGL2");
+this.pace = new S.Pace(this.gl, (k) => { if (k && this.dirty) return; this.dirty = true; this.render(); });
 this.p = S.gl.program(this.gl, S.VS_FULL, STAGE_FS);
 this.dots = null;
 this.vao = this.gl.createVertexArray();
@@ -404,20 +478,22 @@ this.s = { A: "optical", B: "sar", front: -1e4, scale: 1, cx: 900, cy: 702, line
 bgA: [0.906, 0.922, 0.937], bgB: [0.031, 0.041, 0.055], pulse: [1.0, 0.69, 0.13], fade: null };
 this.dirty = true;
 canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); this.lost = true; });
+this.resize();
 }
 async load(meta, files) {
-const gl = this.gl, names = Object.keys(files), my = (this.coming = {});
-const [ims] = await Promise.all([Promise.all(names.map((n) => (n === "geo" ? S.raster : S.image)(files[n]))), S.gl.ready(gl, this.p)]);
-if (this.lost || this.coming !== my) return this;
+const gl = this.gl, names = Object.keys(files), my = (this.coming = {}), tex = {}, late = () => this.lost || this.coming !== my;
+const [ims] = await Promise.all([Promise.all(names.map((n) => (typeof files[n] !== "string" ? files[n] : n === "geo" ? S.raster(files[n]) : S.bitmap(files[n], n.startsWith("view"))))), S.gl.ready(gl, this.p)]);
+for (let i = 0; i < names.length && !late(); i++) {
+const n = names[i], im = ims[i];
+tex[n] = S.gl.texture(gl, im, n === "geo" || n === "land" ? { linear: false } : { mip: true, alpha: n.startsWith("view") });
+if (n !== "geo" && typeof files[n] === "string" && im.close) im.close();
+await S.gl.settled(gl);
+}
+if (late()) { for (const t of Object.values(tex)) gl.deleteTexture(t); return this; }
 for (const k of Object.keys(this.tex)) gl.deleteTexture(this.tex[k]);
-this.tex = {};
+this.tex = tex;
 this.meta = meta;
-names.forEach((n, i) => {
-if (n === "geo") { this.tex.geo = S.gl.texture(gl, ims[i], { linear: false }); this.geoImage = ims[i]; this.geoData = null; }
-else if (n.startsWith("view")) this.tex[n] = S.gl.texture(gl, ims[i], { alpha: true, mip: true });
-else if (n === "land") this.tex[n] = S.gl.texture(gl, ims[i], { linear: false });
-else this.tex[n] = S.gl.texture(gl, ims[i], { mip: true });
-});
+this.geoImage = ims[names.indexOf("geo")]; this.geoData = null;
 const k = meta.zref.n, cm = new Int16Array(S.b64(meta.zref.cm).buffer);
 this.z = Float32Array.from(cm, (v) => v / 100);
 this.zn = k;
@@ -438,8 +514,8 @@ resize() {
 const r = this.c.getBoundingClientRect();
 let d = Math.min(window.devicePixelRatio || 1, this.opt.maxDpr);
 if (r.width * r.height * d * d > this.opt.maxPixels) d = Math.sqrt(this.opt.maxPixels / (r.width * r.height));
-const w = Math.max(2, Math.round(r.width * d)), h = Math.max(2, Math.round(r.height * d));
 this.cssW = r.width; this.cssH = r.height;
+const [w, h] = [r.width * d, r.height * d].map((v) => Math.max(2, Math.round(v)));
 if (this.c.width !== w || this.c.height !== h) { this.c.width = w; this.c.height = h; this.dirty = true; }
 }
 set(o) { Object.assign(this.s, o); this.dirty = true; return this; }
@@ -450,10 +526,10 @@ this.s.cy = cy + (this.cssH / 2 - y) / scale;
 this.dirty = true;
 }
 common(p) {
-const gl = this.gl, u = p.u, m = this.meta, c = m.cam, s = this.s, dpr = this.c.width / this.cssW;
+const gl = this.gl, u = p.u, m = this.meta, c = m.cam, s = this.s, [w, h] = this.pace.n;
 gl.useProgram(p.p);
-gl.uniform2f(u.uRes, this.c.width, this.c.height);
-gl.uniform1f(u.uPx, 1 / (s.scale * dpr));
+gl.uniform2f(u.uRes, w, h);
+gl.uniform1f(u.uPx, this.cssW / (s.scale * w));
 gl.uniform2f(u.uCen, s.cx, s.cy);
 gl.uniform2f(u.uWH, c.W, c.H);
 gl.uniform3f(u.uCam, c.f, c.sx, c.sy);
@@ -480,8 +556,7 @@ render() {
 if (!this.meta || this.lost || this.off || !this.dirty) return;
 this.dirty = false;
 const gl = this.gl, s = this.s, a = this.src(s.A), b = this.src(s.B);
-gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-gl.viewport(0, 0, this.c.width, this.c.height);
+this.pace.plan(this.c.width, this.c.height); this.pace.open();
 gl.disable(gl.BLEND);
 gl.bindVertexArray(this.vao);
 const u = this.common(this.p);
@@ -493,7 +568,7 @@ gl.uniform1f(u.uWall, s.wall); gl.uniform1f(u.uGamma, s.gamma); gl.uniform1f(u.u
 gl.uniform1f(u.uShadow, s.shadow); gl.uniform1f(u.uGhost, s.ghost); gl.uniform1f(u.uGhostA, s.ghostA || 0); gl.uniform1f(u.uSheet, s.sheet); gl.uniform1f(u.uRings, s.rings);
 gl.uniform1f(u.uVisShift, s.visShift || 0); gl.uniform1f(u.uAmb, s.amb); gl.uniform1f(u.uMapGain, s.mapGain);
 const sky = this.tex.sky && s.sky > 0.002;
-gl.uniform1f(u.uSky, sky ? s.sky : 0); gl.uniform1f(u.uSkyY, s.skyY * (this.c.width / this.cssW));
+gl.uniform1f(u.uSky, sky ? s.sky : 0); gl.uniform1f(u.uSkyY, s.skyY * (this.pace.n[0] / this.cssW));
 S.gl.bind(gl, 6, sky ? this.tex.sky : this.tex.z, u.tSky);
 gl.uniform3fv(u.uBgA, s.bgA); gl.uniform3fv(u.uBgB, s.bgB); gl.uniform3fv(u.uPulse, s.pulse);
 gl.uniform3fv(u.uPal, S.PAL.flat());
@@ -502,6 +577,7 @@ if (s.fade) gl.uniform4fv(u.uFade, s.fade);
 gl.uniform4f(u.uHit, ...(s.hit ? [s.hit[0], s.hit[1], s.hit[2] || 1.4, 1] : [0, 0, 1, 0]));
 gl.drawArrays(gl.TRIANGLES, 0, 3);
 if (s.dots > 0 && s.dots < 1.02) this.drawDots(s.dots);
+this.pace.close();
 }
 warm() { this.dots = this.dots || S.gl.program(this.gl, DOTS_VS, DOTS_FS); return S.gl.ready(this.gl, this.dots).then(() => { this.dirty = true; }); }
 drawDots(t) {
@@ -513,7 +589,7 @@ S.gl.bind(gl, 2, this.tex.view, u.tViewA); S.gl.bind(gl, 5, this.tex.sar, u.tMap
 gl.uniform1i(u.uStep, step); gl.uniform2i(u.uN, nx, ny); gl.uniform1f(u.uT, t);
 gl.uniform1f(u.uUp, this.meta.hmax); gl.uniform1f(u.uMin, 4);
 gl.uniform1f(u.uGamma, s.gamma); gl.uniform1f(u.uGain, s.gain);
-gl.uniform1f(u.uSize, Math.max(1, s.scale * (this.c.width / this.cssW) * step * 0.95));
+gl.uniform1f(u.uSize, Math.max(1, s.scale * (this.pace.n[0] / this.cssW) * step * 0.95));
 gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 gl.drawArrays(gl.POINTS, 0, nx * ny);
 gl.disable(gl.BLEND);
@@ -639,7 +715,7 @@ st = new S.Stage(canvas, { maxPixels: 3.2e6 });
 await st.load(meta, { view: base + "view.webp", geo: base + "geo.webp", opt: base + "opt.webp", sar: base + "sar.webp" });
 } catch (e) { early.remove(); again = () => {}; S.gl.supported = false; S.static(L); return; }
 const sky = () => {
-const c = document.createElement("canvas"), r = st.c.width / st.cssW, g = (c.width = st.c.width, c.height = st.c.height, c.getContext("2d"));
+const c = document.createElement("canvas"), r = canvas.width / st.cssW, g = (c.width = canvas.width, c.height = canvas.height, c.getContext("2d"));
 g.fillStyle = "#000"; g.fillRect(0, 0, c.width, c.height);
 const k = L.k * r;
 g.setTransform(k, 0, 0, k, L.edge * r - wm.box[0] * k, (L.wmTop + L.cap) * r);
@@ -757,16 +833,18 @@ const w = tag.offsetWidth, tx = Math.min(x + 18, L.W - w - 10), ty = Math.max(8,
 tag.style.transform = `translate(${tx}px,${ty}px)`;
 };
 const later = async () => {
-const [sar, fl] = await Promise.all([S.image(base + "sar.webp"), S.raster(base + "flags.webp")]);
-const n = sar.naturalWidth, a = S.pixels(sar), f = S.pixels(fl), nf = fl.naturalWidth, d = new Uint8Array(n * n * 3);
+const [sar, fl] = await Promise.all([S.bitmap(base + "sar.webp"), S.raster(base + "flags.webp")]);
+const n = S.wide(sar), a = S.pixels(sar), f = S.pixels(fl), nf = S.wide(fl), d = new Uint8Array(n * n * 3);
+await S.breath();
 for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
 const i = r * n + c, v = f[(Math.floor((r * nf) / n) * nf + Math.floor((c * nf) / n)) * 4];
 d[i * 3] = a[i * 4]; d[i * 3 + 1] = v & 4 && !(v & 8) ? 255 : 0; d[i * 3 + 2] = v & 8 ? 255 : 0;
 }
+await S.breath();
 const gl = st.gl;
 st.tex.valid = S.gl.data(gl, n, n, gl.RGB8, gl.RGB, gl.UNSIGNED_BYTE, d, true);
 shadow = true; st.dirty = true; wake();
-await st.warm(); wake();
+await st.warm(); wake(); await S.breath();
 st.geoData = st.geoData || S.pixels(st.geoImage);
 };
 S.hero = { st, s, wake };
@@ -785,14 +863,14 @@ S.near(box, () => S.atlas().catch(S.sorry(box)), "1200px");
 };
 const ATLAS_VS = `
 layout(location=0) in vec4 aA;layout(location=1) in vec4 aB;
-uniform float uT,uBase,uSide,uGap,uPad;uniform vec2 uRes;uniform vec3 uView;out vec2 vUv,vPx;
+uniform float uT,uBase,uSide,uGap;uniform vec2 uRes;uniform vec3 uView;out vec2 vUv,vPx;
 void main(){
-float k=float(gl_InstanceID)+uBase;vec2 q=vec2(float(gl_VertexID&1),float(gl_VertexID>>1));
+float k=float(gl_VertexID>>2)-uBase;vec2 q=vec2(float(gl_VertexID&1),float((gl_VertexID>>1)&1));
 float t=clamp(uT*1.45-aA.w*.45,0.,1.);t=t*t*(3.-2.*t);
 vec3 a=mix(aA.xyz,aB.xyz,t);vec2 d=aB.xy-aA.xy;a.xy+=vec2(-d.y,d.x)*.16*sin(t*3.14159)*(aA.w-.5);
 vec2 p=(a.xy-uView.xy)*uView.z+uRes*.5+(q-.5)*a.z*uView.z*uGap;
 gl_Position=vec4(p.x/uRes.x*2.-1.,1.-p.y/uRes.y*2.,0.,1.);vPx=p;
-vec2 c=vec2(mod(k-(uPad>0.?uBase:0.),uSide),floor((k-(uPad>0.?uBase:0.))/uSide));
+vec2 c=vec2(mod(k,uSide),floor(k/uSide));
 vUv=(c+mix(vec2(.03),vec2(.97),q))/uSide;
 }`;
 const ATLAS_FS = `
@@ -805,7 +883,7 @@ o=vec4(c,1.);}`;
 S.atlas = async () => {
 const box = S.$("#sky"), cv = S.$("#sky-gl"), axis = S.$("#sky-axis"), tip = S.$("#sky-tip"), card = S.$("#sky-card"), note = S.$("#atlas-note"), M = S.data.atlas, N = M.n;
 const gl = S.gl.context(cv, { alpha: false }), P = S.gl.program(gl, ATLAS_VS, ATLAS_FS);
-const [tab, io, is] = await Promise.all([S.raster("atlas/worlds.webp"), S.image("atlas/opt.webp"), S.image("atlas/sar.webp"), S.gl.ready(gl, P)]);
+const [tab, io, is] = await Promise.all([S.raster("atlas/worlds.webp"), S.bitmap("atlas/opt.webp"), S.bitmap("atlas/sar.webp"), S.gl.ready(gl, P)]);
 const raw = S.pixels(tab), F = {};
 M.fields.forEach((f, i) => { if (!f) return; const a = new Uint8Array(N), r = Math.floor(i / 3) * N, ch = i % 3; for (let k = 0; k < N; k++) a[k] = raw[(r + k) * 4 + ch]; F[f] = a; });
 const u16 = (n, s) => { const a = new Float32Array(N); for (let k = 0; k < N; k++) a[k] = (F[n + ".hi"][k] * 256 + F[n + ".lo"][k]) / s; return a; };
@@ -814,13 +892,17 @@ const CL = ["bareland", "rangeland", "developed", "road", "tree", "water", "agri
 const name = (k) => (D.idx[k] < M.small ? "small_" + String(D.idx[k] + 1).padStart(5, "0") : "large_" + String(D.idx[k] - M.small + 1).padStart(3, "0"));
 const kOf = new Map(); for (let k = 0; k < N; k++) kOf.set(name(k), k);
 const dom = F.dom;
-const big = [S.gl.texture(gl, io, { mip: true }), S.gl.texture(gl, is, { mip: true, single: true })];
+cv.width = Math.round(box.clientWidth * Math.min(window.devicePixelRatio || 1, 2)); cv.height = Math.round(box.clientHeight * Math.min(window.devicePixelRatio || 1, 2));
+await S.breath(); const big = [S.gl.texture(gl, io, { mip: true })];
+await S.gl.settled(gl); big.push(S.gl.texture(gl, is, { mip: true, single: true }));
+await S.gl.settled(gl);
 const A = new Float32Array(N * 4), B = new Float32Array(N * 4), ba = gl.createBuffer(), bb = gl.createBuffer(), vao = gl.createVertexArray();
-const fill = () => { gl.bindBuffer(gl.ARRAY_BUFFER, ba); gl.bufferData(gl.ARRAY_BUFFER, A, gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ARRAY_BUFFER, bb); gl.bufferData(gl.ARRAY_BUFFER, B, gl.DYNAMIC_DRAW); };
-const bindAt = (k) => {
-gl.bindVertexArray(vao);
-for (const [loc, b] of [[0, ba], [1, bb]]) { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 4, gl.FLOAT, false, 0, k * 16); gl.vertexAttribDivisor(loc, 1); }
-};
+const four = (a) => { const o = new Float32Array(N * 16); for (let i = 0; i < N * 16; i++) o[i] = a[(i >> 4) * 4 + (i & 3)]; return o; }, corners = new Uint16Array(N * 6);
+for (let k = 0; k < N; k++) corners.set([0, 1, 2, 2, 1, 3].map((c) => k * 4 + c), k * 6);
+gl.bindVertexArray(vao); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, corners, gl.STATIC_DRAW);
+[ba, bb].forEach((b, loc) => { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 4, gl.FLOAT, false, 0, 0); });
+const fill = () => { gl.bindBuffer(gl.ARRAY_BUFFER, ba); gl.bufferData(gl.ARRAY_BUFFER, four(A), gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ARRAY_BUFFER, bb); gl.bufferData(gl.ARRAY_BUFFER, four(B), gl.DYNAMIC_DRAW); };
+const worlds = (k, n) => gl.drawElements(gl.TRIANGLES, n * 6, gl.UNSIGNED_SHORT, k * 12);
 let W = 1, H = 1, dpr = 1, mode = "mosaic", labels = [], cell = 9, t = 1, hover = -1, sel = -1, on = true, dirty = true;
 const view = { x: 0, y: 0, z: 1 }, aim = { x: 0, y: 0, z: 1 }, front = { x: 0, to: null, v: 0.5, follow: null };
 const byRank = Array.from({ length: N }, (_, k) => k);
@@ -892,7 +974,7 @@ note.textContent = lay[m]();
 cell = B[2];
 for (let k = 0; k < N; k++) A[k * 4 + 3] = jump ? 0 : S.clamp(B[k * 4] / W) * 0.8 + 0.2 * ((k * 0.61803) % 1);
 if (jump) for (let k = 0; k < N; k++) for (let j = 0; j < 3; j++) A[k * 4 + j] = B[k * 4 + j];
-fill(); t = jump ? 1 : 0; hover = -1; tip.hidden = true;
+fill(); t = jump ? 1 : 0; box.dataset.at = jump ? m : ""; hover = -1; tip.hidden = true;
 Object.assign(aim, { x: W / 2, y: H / 2, z: 1 });
 if (jump) Object.assign(view, aim);
 axis.replaceChildren(...labels.map((l) => S.el("span", { class: l.slant ? "sl" : l.left ? "l" : null, html: l.html })));
@@ -909,21 +991,21 @@ for (const [l, e] of thin) { up = l.x < right + 6 ? up + 1 : 0; l.y = up % 2 ? 3
 };
 const now = () => (k) => { const i = k * 4; let q = S.clamp(t * 1.45 - A[i + 3] * 0.45); q = q * q * (3 - 2 * q); return [S.lerp(A[i], B[i], q), S.lerp(A[i + 1], B[i + 1], q), S.lerp(A[i + 2], B[i + 2], q)]; };
 const sheets = new Map(), MAX = S.touch() ? 5 : 9, first = []; for (let k = 0; k < N; k++) if (first[F.sheet[k]] === undefined) first[F.sheet[k]] = k;
-const count = (s) => (s + 1 < first.length ? first[s + 1] : N) - first[s];
+const count = (s) => (s + 1 < first.length ? first[s + 1] : N) - first[s], files = (s) => ["o", "s"].map((k) => `atlas/${k}_${String(s).padStart(2, "0")}.avif`);
 const sheet = (s) => {
 let e = sheets.get(s);
 if (e) { e.used = performance.now(); return e; }
-e = { used: performance.now(), ready: null };
+e = { s, used: performance.now() };
 sheets.set(s, e);
-const nn = String(s).padStart(2, "0");
-e.load = S.has(`atlas/o_${nn}.avif`) ? Promise.all([S.image(`atlas/o_${nn}.avif`), S.image(`atlas/s_${nn}.avif`)]).then((im) => { e.im = im; dirty = true; wake(); return e; }).catch(() => e) : Promise.resolve(e);
+if (S.has(files(s)[0])) Promise.all(files(s).map((p) => S.bitmap(p))).then((im) => { e.im = im; dirty = true; wake(); }, () => {});
 return e;
 };
 const upload = (e) => {
 if (e.tex || !e.im) return !!e.tex;
 const live = Array.from(sheets.values()).filter((q) => q.tex).sort((a, b) => a.used - b.used);
-while (live.length >= MAX) { const q = live.shift(); q.tex.forEach((x) => gl.deleteTexture(x)); q.tex = null; }
+while (live.length >= MAX) { const q = live.shift(); q.tex.forEach((x) => gl.deleteTexture(x)); sheets.delete(q.s); }
 e.tex = [S.gl.texture(gl, e.im[0], { mip: true }), S.gl.texture(gl, e.im[1], { mip: true, single: true })];
+for (const im of e.im) if (im.close) im.close(); e.im = null;
 return true;
 };
 const draw = () => {
@@ -931,10 +1013,10 @@ gl.viewport(0, 0, cv.width, cv.height); gl.clearColor(0.02, 0.028, 0.04, 1); gl.
 gl.useProgram(P.p);
 gl.uniform2f(P.u.uRes, W, H); gl.uniform3f(P.u.uView, view.x, view.y, view.z); gl.uniform1f(P.u.uT, t); gl.uniform1f(P.u.uFront, front.x);
 gl.uniform1f(P.u.uGap, view.z > 1.6 ? 0.965 : 1.0);
-bindAt(0);
+gl.bindVertexArray(vao);
 S.gl.bind(gl, 0, big[0], P.u.tO); S.gl.bind(gl, 1, big[1], P.u.tS);
-gl.uniform1f(P.u.uBase, 0); gl.uniform1f(P.u.uSide, M.side); gl.uniform1f(P.u.uPad, 0);
-gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, N);
+gl.uniform1f(P.u.uBase, 0); gl.uniform1f(P.u.uSide, M.side);
+worlds(0, N);
 if (cell * view.z > 21 && t >= 1) {
 const need = new Map(), hx = W / 2 / view.z + cell, hy = H / 2 / view.z + cell;
 for (let k = 0; k < N; k++) if (Math.abs(B[k * 4] - view.x) < hx && Math.abs(B[k * 4 + 1] - view.y) < hy) need.set(F.sheet[k], (need.get(F.sheet[k]) || 0) + 1);
@@ -943,10 +1025,9 @@ for (const [s] of list) {
 if (fly && fly.t > 0.02 && !sheets.has(s)) continue;
 const e = sheet(s);
 if (!upload(e)) continue;
-bindAt(first[s]);
 S.gl.bind(gl, 0, e.tex[0], P.u.tO); S.gl.bind(gl, 1, e.tex[1], P.u.tS);
-gl.uniform1f(P.u.uBase, first[s]); gl.uniform1f(P.u.uSide, M.sheet); gl.uniform1f(P.u.uPad, 1);
-gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count(s));
+gl.uniform1f(P.u.uBase, first[s]); gl.uniform1f(P.u.uSide, M.sheet);
+worlds(first[s], count(s));
 }
 }
 line.style.transform = `translateX(${front.x}px)`; line.style.opacity = front.x > 1 && front.x < W - 1 ? 1 : 0;
@@ -960,7 +1041,7 @@ const tick = (_, dt) => {
 if (!on) return false;
 let busy = false;
 const red = S.reduced();
-if (t < 1) { t = red ? 1 : Math.min(1, t + dt / 1.7); busy = true; }
+if (t < 1) { t = red ? 1 : Math.min(1, t + dt / 1.7); busy = true; if (t >= 1) box.dataset.at = mode; }
 const goal = front.follow != null && front.v === 0.5 ? front.follow : front.v * W + (front.v === 1 ? 360 : front.v === 0 ? -4 : 0), d = goal - front.x;
 if (Math.abs(d) > 0.3) { front.x += red ? d : front.follow != null ? d * (1 - Math.exp(-dt * 12)) : S.clamp(d, -W * dt * 0.9, W * dt * 0.9); busy = true; }
 if (fly) {
@@ -976,7 +1057,7 @@ return busy;
 const wake = () => { if (on) { dirty = true; if (!S.loop.has(tick)) S.loop.add(tick); } };
 const size = () => {
 W = box.clientWidth; H = box.clientHeight; dpr = Math.min(window.devicePixelRatio || 1, 2);
-cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+const w = Math.round(W * dpr), h = Math.round(H * dpr); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
 arrange(mode, true);
 front.x = front.v * W; wake();
 };
@@ -1044,7 +1125,7 @@ const sh = CL.map((c, i) => [i + 1, share[i][k] / 2]).filter((a) => a[1] > 0).so
 const cs = [0, 1].map(() => S.el("canvas", { width: 288, height: 288 }));
 const paint = (im, sx, sy, s) => im.forEach((m, i) => { const g = cs[i].getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(m, sx, sy, s, s, 0, 0, 288, 288); });
 paint([io, is], (k % M.side) * 24, Math.floor(k / M.side) * 24, 24);
-sheet(F.sheet[k]).load.then((e) => { if (e.im && sel === k) paint(e.im, (F.slot[k] % M.sheet) * 96, Math.floor(F.slot[k] / M.sheet) * 96, 96); });
+if (S.has(files(F.sheet[k])[0])) Promise.all(files(F.sheet[k]).map(S.image)).then((im) => { if (sel === k) paint(im, (F.slot[k] % M.sheet) * 96, Math.floor(F.slot[k] / M.sheet) * 96, 96); }, () => {});
 const rows = [["World", `${large ? "512" : "154"} m, ${large ? (px === 0.3 ? 1707 : 1024) : px === 0.3 ? 512 : 307} px at ${px} m`],
 ["Acquisition", `${["Umbra spotlight", "Capella spotlight", "Capella stripmap"][(f1 >> 3) & 3]}, ${(f1 >> 1) & 1 ? "HH" : "VV"}, ${F.looks[k]} look${F.looks[k] > 1 ? "s" : ""}`],
 ["Incidence", `${D.inc[k].toFixed(1)}°, ground resolution ${D.res[k].toFixed(2)} m`],
@@ -1105,7 +1186,7 @@ const ramp = (t) => { const c = [[244, 240, 231], [158, 191, 204], [54, 107, 143
 const paintB = () => {
 const c = S.$("canvas", pic.b); if (!im) return;
 if (second === "optical") return draw(c, im.opt);
-const n = im.lab.naturalWidth, src = second === "land" ? px.lab : px.hgt, g = (c.width = c.height = n, c.getContext("2d")), d = g.createImageData(n, n);
+const n = S.wide(im.lab), src = second === "land" ? px.lab : px.hgt, g = (c.width = c.height = n, c.getContext("2d")), d = g.createImageData(n, n);
 for (let i = 0; i < n * n; i++) { const v = src[i * 4], q = second === "land" ? S.PAL[Math.round(v / 28)].map((u) => u * 255) : ramp(v / 255); d.data[i * 4] = q[0]; d.data[i * 4 + 1] = q[1]; d.data[i * 4 + 2] = q[2]; d.data[i * 4 + 3] = 255; }
 g.putImageData(d, 0, 0);
 };
@@ -1217,11 +1298,11 @@ const my = ++token, b = `worlds/${id}/`;
 for (const e of S.$$("#ex-strip button")) e.setAttribute("aria-pressed", e.dataset.id === id);
 load.textContent = "Loading world"; load.hidden = false;
 const files = { view: b + "view.webp", geo: b + "geo.webp", opt: b + "opt.webp", sar: b + "sar.webp", land: b + "lab.webp", hgt: b + "hgt.webp" };
-const [opt, sar, lab, hgt, flow, flags] = await Promise.all([S.image(files.opt), S.image(files.sar), ...[files.land, files.hgt, b + "flow.webp", b + "flags.webp"].map(S.raster), S.image(files.view), ...(st ? [S.raster(files.geo)] : [])]).catch((e) => { if (my === token) throw e; return []; });
+const [opt, sar, land, hgt, flow, flags, view, geo] = await Promise.all([S.bitmap(files.opt), S.bitmap(files.sar), ...[files.land, files.hgt, b + "flow.webp", b + "flags.webp"].map(S.raster), ...(st ? [S.bitmap(files.view, true), S.raster(files.geo)] : [S.image(files.view)])]).catch((e) => { if (my === token) throw e; return []; });
 if (my !== token) return;
-if (st) { await st.load(m, files).catch((e) => { if (my === token) throw e; }); if (my !== token) return; } else still.src = S.url(files.view);
-cur = m; cloud = null; im = { opt, sar, lab };
-px = { lab: S.pixels(lab), hgt: S.pixels(hgt), flow: S.pixels(flow), flags: S.pixels(flags), fw: flags.naturalWidth, lw: lab.naturalWidth };
+const data = { lab: S.pixels(land), hgt: S.pixels(hgt), flow: S.pixels(flow), flags: S.pixels(flags), fw: S.wide(flags), lw: S.wide(land) };
+if (st) { await st.load(m, { view, geo, opt, sar, land, hgt }).catch((e) => { if (my === token) throw e; }); if (my !== token) return; if (view.close) view.close(); } else still.src = S.url(files.view);
+cur = m; cloud = null; im = { opt, sar, lab: land }; px = data;
 top = ex = null; if (st) { ex = example(); if (!ex) top = highest(); }
 load.hidden = true;
 draw(S.$("canvas", pic.a), sar); paintB(); outline();
@@ -1255,7 +1336,7 @@ hide() { if (e) e.hidden = true; on = null; },
 };
 return api;
 })();
-window.addEventListener("scroll", () => S.tip.follow(), { passive: true });
+window.addEventListener("scroll", () => requestAnimationFrame(S.tip.follow), { passive: true });
 document.addEventListener("pointerdown", () => S.tip.hide(), true);
 S.hint = (el, html, label) => {
 el.setAttribute("tabindex", "0"); el.setAttribute("role", "img"); el.setAttribute("aria-label", label || html.replace(/<br>/g, ", ").replace(/<[^>]+>/g, ""));
@@ -1401,33 +1482,44 @@ const q = im.getBoundingClientRect(); if (!key) dlg.scrollBy(q.left + fx * q.wid
 dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
 };
 const RADAR_COMMON = `
-uniform sampler2D tH;uniform vec2 uE;uniform float uCot,uHmax,uExt,uN;
-vec2 uvm(vec2 p){return vec2(p.x,-p.y)/uExt+.5;}
-float H(vec2 p){vec2 a=abs(p);if(max(a.x,a.y)>uExt*.5)return 0.;float s=textureLod(tH,uvm(p),0.).r;return s*s*uHmax;}
+uniform sampler2D tH;uniform vec2 uE;uniform float uCot,uHmax,uExt,uN;uniform int uSide;const int TOP=5,N=320;
+vec2 tall(ivec2 k,int l){vec2 s=texelFetch(tH,k>>l,l).rg;return s*s*uHmax;}
+bool off(ivec2 k){return min(k.x,k.y)<0||max(k.x,k.y)>=uSide;}
+int past(vec2 x,vec2 d,float dt,int l){float s=float(1<<l);vec2 c=floor(x/s)*s,e=mix(x-c,c+s-x,step(0.,d))/max(abs(d),vec2(1e-6));return max(1,int(min(e.x,e.y)/dt+.999));}
 `;
 const RADAR_HORIZON = RADAR_COMMON + `
-uniform float uReach;out vec4 o;const int N=320;
-void main(){vec2 uv=gl_FragCoord.xy/uN,p=vec2(uv.x-.5,.5-uv.y)*uExt;float dt=uReach/float(N),hs=0.;
-for(int i=1;i<=N;i++){float t=dt*float(i);hs=max(hs,H(p-uE*t)-t*uCot);}
+uniform float uReach;out vec4 o;
+void main(){vec2 x=gl_FragCoord.xy/uN*float(uSide),d=vec2(-uE.x,uE.y)*float(uSide)/uExt;float dt=uReach/float(N),hs=0.;int l=TOP,i=1;
+for(int n=0;n<2*N;n++){
+float t=dt*float(i),w=t*uCot;if(i>N||uHmax-w<=hs)break;
+vec2 y=x+d*t;ivec2 k=ivec2(floor(y));if(off(k))break;
+float h=tall(k,l).x-w;
+if(h<=hs){i+=past(y,d,dt,l);l=min(l+1,TOP);}else if(l>0)l--;else{hs=h;i++;}
+}
 float v=floor(clamp(hs/uHmax,0.,1.)*65535.);o=vec4(floor(v/256.)/255.,mod(v,256.)/255.,0.,1.);}`;
 const RADAR_IMAGE = RADAR_COMMON + `
-uniform sampler2D tL,tS;uniform float uM[9],uNoise,uLooks,uLo,uHi,uMark,uW;out vec4 o;const int N=320;
+uniform sampler2D tL,tS;uniform float uM[9],uNoise,uLooks,uLo,uHi,uMark,uPart;out vec4 o;
 const vec3 NIGHT=vec3(.031,.041,.055);
-float hs(vec2 p){vec2 e=textureLod(tS,uvm(p),0.).rg*255.;return (e.r*256.+e.g)/65535.*uHmax;}
-float cls(vec2 p){return uM[int(textureLod(tL,uvm(p),0.).r*255./28.+.5)];}
+float hs(vec2 x){vec2 e=textureLod(tS,x/float(uSide)*uPart,0.).rg*255.;return (e.r*256.+e.g)/65535.*uHmax;}
+float cls(vec2 x){return uM[int(textureLod(tL,x/float(uSide),0.).r*255./28.+.5)];}
 float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 void main(){
-vec2 px=vec2(gl_FragCoord.x,uW-gl_FragCoord.y),uv=px/uW,q=vec2(uv.x-.5,.5-uv.y)*uExt;
-float dz=uHmax/float(N),tol=.35+dz,sum=0.,h0=H(q);int cnt=0;bool in0=h0>.3;
-if(!in0&&hs(q)<=tol){sum+=cls(q);cnt++;}
-vec2 a=q;float za=0.;
-for(int i=1;i<=N;i++){
-float z=dz*float(i);vec2 b=q+uE*z*uCot;float h=H(b);bool in1=h>=z;
-if(in1&&!in0){if(z>=hs(a)-tol){sum+=cls(b);cnt++;}}
-else if(!in1&&in0){if(h0-za<dz*2.+.4&&h0>=hs(a)-tol){sum+=cls(a);cnt++;}}
-in0=in1;h0=h;a=b;za=z;
+vec2 px=vec2(gl_FragCoord.x,uN-gl_FragCoord.y),x=px/uN*float(uSide),d=vec2(uE.x,-uE.y)*float(uSide)/uExt*uCot;
+float dz=uHmax/float(N),tol=.35+dz,sum=0.,h0=tall(ivec2(floor(x)),0).x;int cnt=0,l=TOP,i=1;bool in0=h0>.3;
+if(!in0&&hs(x)<=tol){sum+=cls(x);cnt++;}
+for(int n=0;n<2*N;n++){
+float z=dz*float(i);vec2 y=x+d*z;ivec2 k=ivec2(floor(y));bool gone=off(k);
+if(i>N||gone&&!in0)break;
+vec2 m=gone?vec2(0.):tall(k,l);int s=past(y,d,dz,l);
+if(!gone&&(in0?m.y>=dz*float(i+s-1):m.x<z)){i+=s;l=min(l+1,TOP);}
+else if(!gone&&l>0)l--;
+else{
+if((m.x>=z)!=in0){vec2 a=x+d*(z-dz);float u=hs(a)-tol;h0=tall(ivec2(floor(a)),0).x;
+if(in0?h0-(z-dz)<dz*2.+.4&&h0>=u:z>=u){sum+=cls(in0?a:y);cnt++;}
+in0=!in0;}
+i++;}
 }
-float sp=0.;for(int i=0;i<12;i++){if(float(i)>=uLooks)break;sp-=log(max(1e-4,hash(floor(px)+float(i)*vec2(37.,71.))));}sp/=uLooks;
+float sp=0.;for(int j=0;j<12;j++){if(float(j)>=uLooks)break;sp-=log(max(1e-4,hash(floor(px)+float(j)*vec2(37.,71.))));}sp/=uLooks;
 float g=clamp((10.*log(max((sum+uNoise)*sp,1e-7))/log(10.)-uLo)/(uHi-uLo),0.,1.);g=min(1.,pow(g,1.15)*1.25);
 vec3 c=mix(NIGHT,vec3(.93,.97,1.),g);
 if(cnt>1)c=mix(c,vec3(1.,.47,.25)*(.2+1.05*g),uMark*.85);
@@ -1438,131 +1530,180 @@ const dial = S.$("#dial"); if (!dial) return;
 S.near(dial, () => S.radar().catch(S.sorry(S.$(".img", dial), dial)), "900px");
 };
 S.radar = async () => {
-const dial = S.$("#dial"), cv = S.$("#dial-gl"), ref = S.$("#dial-ref"), svg = S.$("#dial-ring"), beam = S.$(".beam", dial), az = S.$("#r-az"), inc = S.$("#r-inc"), cutc = S.$("#cut-c");
+const dial = S.$("#dial"), pic = S.$(".img", dial), cv = S.$("#dial-gl"), ref = S.$("#dial-ref"), svg = S.$("#dial-ring"), beam = S.$(".beam", dial), az = S.$("#r-az"), inc = S.$("#r-inc"), plot = S.$("#cut"), cutc = S.$("#cut-c");
 const sk = S.data.sketch, s = { id: null, az: 0, inc: 40, mark: 1, want: 1, cmp: false, cx: 0, cy: 0, wipe: 0.5 };
-let gl = null, P1, P2, fbo, hz, tex = {}, m = null, hgt = null, hn = 0, on = false, anim = null, ready = false;
-const M = S.touch() ? 512 : 640;
+let gl = null, P1, P2, fbo, hz, pace, queued = false, side = 0, tex = {}, m = null, hgt = null, hn = 0, anim = null, off = false, due = false, box = {};
 if (S.gl.supported) {
 gl = S.gl.context(cv, {});
 P1 = S.gl.program(gl, S.VS_FULL, RADAR_HORIZON); P2 = S.gl.program(gl, S.VS_FULL, RADAR_IMAGE);
-cv.width = cv.height = M;
-hz = S.gl.data(gl, M, M, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, null, false);
-fbo = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, hz, 0);
-gl.bindVertexArray(gl.createVertexArray());
-} else { S.$("#radar-nogl").hidden = false; for (const q of ["#r-mark", "#r-cmp", "#r-sketch"]) S.$(q).hidden = true; }
-const E = () => [Math.sin(S.rad(s.az)), Math.cos(S.rad(s.az))], cot = () => 1 / Math.tan(S.rad(s.inc));
+hz = gl.createTexture(); fbo = gl.createFramebuffer(); gl.bindVertexArray(gl.createVertexArray());
+pace = new S.Pace(gl, (k) => { if (!k || !queued) render(); });
+} else { S.$("#radar-nogl").hidden = false; dial.classList.add("flat"); for (const q of ["#r-mark", "#r-cmp", "#r-sketch"]) S.$(q).hidden = true; }
+const E = () => [Math.sin(S.rad(s.az)), Math.cos(S.rad(s.az))], cot = () => 1 / Math.tan(S.rad(s.inc)), dpr = () => Math.min(2, window.devicePixelRatio || 1);
+const measure = () => { box = { img: pic.clientWidth, W: plot.clientWidth, H: plot.clientHeight }; box.px = S.clamp(Math.round(box.img * dpr()), 256, S.touch() ? 512 : 640); };
+measure();
+const blocks = (px, n) => {
+const P = Math.ceil(n / 32) * 32, t = gl.createTexture(); let a = new Uint8Array(P * P * 2), w = P;
+for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) a[(r * P + c) * 2] = a[(r * P + c) * 2 + 1] = px[(r * n + c) * 4];
+gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+for (let l = 0; l < 6; l++) {
+gl.texImage2D(gl.TEXTURE_2D, l, gl.RG8, w, w, 0, gl.RG, gl.UNSIGNED_BYTE, a);
+const v = w >> 1, b = new Uint8Array(v * v * 2);
+for (let r = 0; r < v; r++) for (let c = 0; c < v; c++) { const i = (2 * r * w + 2 * c) * 2, j = i + 2 * w, o = (r * v + c) * 2; b[o] = Math.max(a[i], a[i + 2], a[j], a[j + 2]); b[o + 1] = Math.min(a[i + 1], a[i + 3], a[j + 1], a[j + 3]); }
+a = b; w = v;
+}
+S.gl.filter(gl, false, false); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 5);
+return t;
+};
+const grid = (n) => {
+if (n === side) return; side = cv.width = cv.height = n;
+gl.bindTexture(gl.TEXTURE_2D, hz); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, n, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); S.gl.filter(gl, false, false);
+gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, hz, 0);
+};
+if (gl) grid(box.px);
 const render = () => {
 if (!gl || !m || !P1.u || !P2.u) return;
-const e = E(), c = cot(), k = sk[m.id];
-const common = (P) => { gl.useProgram(P.p); S.gl.bind(gl, 0, tex.h, P.u.tH); gl.uniform2fv(P.u.uE, e); gl.uniform1f(P.u.uCot, c); gl.uniform1f(P.u.uHmax, m.hmax); gl.uniform1f(P.u.uExt, m.extent); if (P.u.uN) gl.uniform1f(P.u.uN, M); };
-gl.viewport(0, 0, M, M); gl.disable(gl.BLEND);
-gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); common(P1); gl.uniform1f(P1.u.uReach, Math.min(m.hmax / c, m.extent)); gl.drawArrays(gl.TRIANGLES, 0, 3);
-gl.bindFramebuffer(gl.FRAMEBUFFER, null); common(P2);
+if (off) { due = true; return; }
+grid(box.px);
+const e = E(), c = cot(), k = sk[m.id], [n] = pace.plan(side, side, 200);
+const common = (P) => { gl.useProgram(P.p); S.gl.bind(gl, 0, tex.h, P.u.tH); gl.uniform2fv(P.u.uE, e); gl.uniform1f(P.u.uCot, c); gl.uniform1f(P.u.uHmax, m.hmax); gl.uniform1f(P.u.uExt, m.extent); gl.uniform1f(P.u.uN, n); gl.uniform1i(P.u.uSide, hn); };
+gl.viewport(0, 0, n, n); gl.disable(gl.BLEND);
+if (!pace.part || !pace.part[0]) { gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); common(P1); gl.uniform1f(P1.u.uReach, Math.min(m.hmax / c, m.extent)); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+pace.open(); common(P2); gl.uniform1f(P2.u.uPart, n / side);
 S.gl.bind(gl, 1, tex.l, P2.u.tL); S.gl.bind(gl, 2, hz, P2.u.tS);
 const lin = (d) => (d == null ? 0 : Math.pow(10, d / 10)), noise = lin(k.noise);
 gl.uniform1fv(P2.u.uM, [0, ...k.means.map((d) => Math.max(0, lin(d) - noise * 0.6))]); gl.uniform1f(P2.u.uNoise, noise); gl.uniform1f(P2.u.uLooks, k.looks);
-gl.uniform1f(P2.u.uLo, m.sarDb[0]); gl.uniform1f(P2.u.uHi, m.sarDb[1]); gl.uniform1f(P2.u.uMark, s.mark); gl.uniform1f(P2.u.uW, M);
+gl.uniform1f(P2.u.uLo, m.sarDb[0]); gl.uniform1f(P2.u.uHi, m.sarDb[1]); gl.uniform1f(P2.u.uMark, s.mark);
 gl.drawArrays(gl.TRIANGLES, 0, 3);
+pace.close();
 };
-const ring = () => {
-const a = S.rad(s.az + 180), R = 46.6, x = 50 + R * Math.sin(a), y = 50 - R * Math.cos(a), e = E(), kids = [S.el("circle", { cx: 50, cy: 50, r: R, fill: "none", stroke: "currentColor", "stroke-width": 0.18, opacity: 0.45 })];
-for (let d = 0; d < 360; d += 10) { const t = S.rad(d), r0 = d % 90 ? (d % 30 ? 46 : 45.4) : 44.4; kids.push(S.el("line", { x1: 50 + r0 * Math.sin(t), y1: 50 - r0 * Math.cos(t), x2: 50 + R * Math.sin(t), y2: 50 - R * Math.cos(t), stroke: "currentColor", "stroke-width": 0.18, opacity: 0.55 })); }
-for (const [d, l] of [[0, "N"], [90, "E"], [180, "S"], [270, "W"]]) kids.push(S.el("text", { x: 50 + 49.2 * Math.sin(S.rad(d)), y: 50 - 49.2 * Math.cos(S.rad(d)) + 0.75, "text-anchor": "middle", "font-size": 2.1, fill: "currentColor", opacity: 0.75, "font-family": "var(--mono)", text: l }));
-const far = 11, px = -e[1], py = -e[0];
-for (let i = -4; i <= 4; i++) { const ox = x + e[1] * i * 2.6, oy = y + e[0] * i * 2.6; kids.push(S.el("line", { x1: ox, y1: oy, x2: ox + e[0] * far, y2: oy - e[1] * far, stroke: "#c97a00", "stroke-width": 0.32, opacity: 0.9 - Math.abs(i) * 0.15 })); }
-const g = S.el("g", { class: "knob" }, S.el("circle", { cx: x, cy: y, r: 5, fill: "transparent" }), S.el("circle", { cx: x, cy: y, r: 2.5, fill: "#ffb021", stroke: "#0d1116", "stroke-width": 0.35 }), S.el("text", { x, y: y + 0.72, "text-anchor": "middle", "font-size": 2, "font-weight": 700, fill: "#14100a", "font-family": "var(--text)", text: "R" }));
-kids.push(g); svg.replaceChildren(...kids);
-};
+const R = 46.6, at = (d, r) => [50 + r * Math.sin(S.rad(d)), 50 - r * Math.cos(S.rad(d))], rays = S.el("g"), knob = S.el("g", { class: "knob" });
+svg.append(S.el("circle", { cx: 50, cy: 50, r: R, fill: "none", stroke: "currentColor", "stroke-width": 0.18, opacity: 0.45 }));
+for (let d = 0; d < 360; d += 10) { const a = at(d, d % 90 ? (d % 30 ? 46 : 45.4) : 44.4), b = at(d, R); svg.append(S.el("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: "currentColor", "stroke-width": 0.18, opacity: 0.55 })); }
+for (const [d, l] of [[0, "N"], [90, "E"], [180, "S"], [270, "W"]]) { const p = at(d, 48.8); svg.append(S.el("text", { x: p[0], y: p[1] + 0.8, "text-anchor": "middle", "font-size": 2.3, fill: "currentColor", opacity: 0.75, "font-family": "var(--mono)", text: l })); }
+for (let i = -4; i <= 4; i++) rays.append(S.el("line", { x1: 50 + i * 2.6, y1: 50 + R, x2: 50 + i * 2.6, y2: 39 + R, stroke: "#c97a00", "stroke-width": 0.32, opacity: 0.9 - Math.abs(i) * 0.15 }));
+knob.append(S.el("circle", { r: 5, fill: "transparent" }), S.el("circle", { r: 2.7, fill: "#ffb021", stroke: "#0d1116", "stroke-width": 0.35 }), S.el("text", { y: 0.78, "text-anchor": "middle", "font-size": 2.2, "font-weight": 700, fill: "#14100a", "font-family": "var(--text)", text: "R" }));
+svg.append(rays, knob);
+const ring = () => { const p = at(s.az + 180, R); rays.setAttribute("transform", `rotate(${s.az.toFixed(2)} 50 50)`); knob.setAttribute("transform", `translate(${p[0].toFixed(3)} ${p[1].toFixed(3)})`); };
+let view = null;
+const ink = getComputedStyle(dial), fg = ink.color, fg2 = ink.getPropertyValue("--fg2") || "#4d5965", bg = ink.getPropertyValue("--bg") || "#e7ebef";
 const prof = () => {
-const W = Math.max(320, cutc.parentElement.clientWidth), dpr = Math.min(2, window.devicePixelRatio || 1), e = E(), c = cot(), L = m.extent / 2;
+const { W, H } = box; if (!W || !H) return;
+const e = E(), c = cot(), L = m.extent / 2, q = dpr(), base = H - 52, y0 = base + 18, g = cutc.getContext("2d");
 let a = -1e9, b = 1e9;
 for (const i of [0, 1]) { const o = i ? s.cy : s.cx, d = e[i]; if (Math.abs(d) < 1e-6) continue; const t0 = (-L - o) / d, t1 = (L - o) / d; a = Math.max(a, Math.min(t0, t1)); b = Math.min(b, Math.max(t0, t1)); }
-const len = m.extent * 1.02, mid = (a + b) / 2, s0 = mid - len / 2, k = W / len, top = Math.max(50, m.hmax * k + 46), Hc = top + 64;
-cutc.width = W * dpr; cutc.height = Hc * dpr; cutc.style.aspectRatio = `${W}/${Hc}`;
-const g = cutc.getContext("2d"); g.scale(dpr, dpr); g.textRendering = "geometricPrecision";
-const n = Math.round(W), h = new Float32Array(n);
-for (let i = 0; i < n; i++) { const t = s0 + (i + 0.5) / k; if (t < a || t > b) { h[i] = 0; continue; } const x = s.cx + e[0] * t, y = s.cy + e[1] * t, u = S.clamp(Math.floor(((x + L) / m.extent) * hn), 0, hn - 1), v = S.clamp(Math.floor(((L - y) / m.extent) * hn), 0, hn - 1); h[i] = hgt[v * hn + u]; }
-const X = (t) => (t - s0) * k, Y = (z) => top - z * k, css = getComputedStyle(dial), fg = css.color, dx = 1 / k;
-const hs = new Float32Array(n); for (let i = 1; i < n; i++) hs[i] = Math.max(0, hs[i - 1] - dx * c, h[i - 1] - dx * c);
+const k = Math.min(W / (m.extent * 1.02), (base - 28) / m.hmax), x0 = W / 2 - ((a + b) / 2) * k, dx = 1 / k, n = Math.round(W), h = new Float32Array(n), hs = new Float32Array(n), i0 = S.clamp(Math.round(x0 + a * k), 0, n), i1 = S.clamp(Math.round(x0 + b * k), 0, n);
+view = { a, b, k, x0 };
+if (cutc.width !== Math.round(W * q) || cutc.height !== Math.round(H * q)) { cutc.width = Math.round(W * q); cutc.height = Math.round(H * q); }
+g.setTransform(q, 0, 0, q, 0, 0); g.clearRect(0, 0, W, H); g.textRendering = "geometricPrecision";
+const cell = m.extent / hn, sub = Math.ceil(dx / cell) + 1;
+for (let i = 0; i < n * sub; i++) { const t = ((i + 0.5) / sub - x0) / k; if (t < a || t > b) continue; const u = S.clamp(Math.floor((s.cx + e[0] * t + L) / cell), 0, hn - 1), v = S.clamp(Math.floor((L - s.cy - e[1] * t) / cell), 0, hn - 1), j = Math.floor(i / sub); h[j] = Math.max(h[j], hgt[v * hn + u]); }
+const Y = (z) => base - z * k;
+for (let i = 1; i < n; i++) hs[i] = Math.max(0, hs[i - 1] - dx * c, h[i - 1] - dx * c);
 const lit = (i) => h[i] >= hs[i] - 0.05;
-g.lineWidth = 1;
-const th = S.rad(s.inc), sx = Math.sin(th), sz = Math.cos(th);
-g.strokeStyle = "rgba(201,122,0,.38)";
-for (let q = -top * 2.4; q < W; q += 26) { let x = q, z = top / k; g.beginPath(); g.moveTo(x, Y(z)); for (let i = 0; i < 4000; i++) { x += sx * 1.2; z -= (sz * 1.2) / k; const j = Math.floor(x); if (z <= 0 || (j >= 0 && j < n && z <= h[j])) break; if (x > W) break; } g.lineTo(x, Y(Math.max(z, 0))); g.stroke(); }
-g.fillStyle = "#59646e"; g.beginPath(); g.moveTo(0, top); for (let i = 0; i < n; i++) g.lineTo(i, Y(h[i])); g.lineTo(W, top); g.fill();
-g.fillStyle = "#3f8fe0"; for (let i = 0; i < n; i++) if (!lit(i)) g.fillRect(i, Y(h[i]) - 1.5, 1.4, 3);
-g.fillStyle = "#c97a00"; for (let i = 0; i < n; i++) { if (lit(i)) g.fillRect(i, Y(h[i]) - 1.5, 1.4, 3); if (i && h[i] > h[i - 1] + 0.4) { const z0 = Math.max(h[i - 1], hs[i - 1]); if (h[i] > z0) g.fillRect(i - 1, Y(h[i]), 2.6, (h[i] - z0) * k); } }
-const cnt = new Uint8Array(n), y0 = top + 26;
-for (let i = 0; i < n; i++) { if (lit(i)) { const j = Math.round(i - h[i] * c * k); if (j >= 0 && j < n) cnt[j] = Math.min(9, cnt[j] + 1); } if (i && h[i] > h[i - 1] + 0.4) for (let z = Math.max(h[i - 1], hs[i - 1]); z < h[i]; z += dx / c) { const j = Math.round(i - z * c * k); if (j >= 0 && j < n) cnt[j] = Math.min(9, cnt[j] + 1); } }
+const th = S.rad(s.inc), sx = Math.sin(th), sz = Math.cos(th), r = S.clamp(base * 0.28, 20, 40);
+g.lineWidth = 1; g.strokeStyle = "rgba(201,122,0,.38)"; g.beginPath();
+for (let q = -base * 2.4; q < W; q += 26) { let x = q, y = 0; for (let i = 0; i < 4000 && x <= W; i++) { x += sx * 1.2; y += sz * 1.2; const j = Math.floor(x); if (y >= base || (j >= 0 && j < n && y >= Y(h[j]))) break; } g.moveTo(q, 0); g.lineTo(x, Math.min(y, base)); }
+g.stroke();
+g.fillStyle = "#59646e"; g.globalAlpha = 0.35; g.fillRect(0, base, W, 1); g.globalAlpha = 1; g.beginPath(); g.moveTo(i0, base); for (let i = i0; i < i1; i++) g.lineTo(i, Y(h[i])); g.lineTo(i1, base); g.lineTo(i1, base + 3); g.lineTo(i0, base + 3); g.fill();
+g.fillStyle = "#3f8fe0"; for (let i = i0; i < i1; i++) if (!lit(i)) g.fillRect(i, Y(h[i]) - 1.5, 1.4, 3);
+g.fillStyle = "#c97a00"; for (let i = i0; i < i1; i++) { if (lit(i)) g.fillRect(i, Y(h[i]) - 1.5, 1.4, 3); if (i && h[i] > h[i - 1] + 0.4) { const z0 = Math.max(h[i - 1], hs[i - 1]); if (h[i] > z0) g.fillRect(i - 1, Y(h[i]), 2.6, (h[i] - z0) * k); } }
+const cnt = new Uint8Array(n);
+for (let i = i0; i < i1; i++) { if (lit(i)) { const j = Math.round(i - h[i] * c * k); if (j >= 0 && j < n) cnt[j] = Math.min(9, cnt[j] + 1); } if (i && h[i] > h[i - 1] + 0.4) for (let z = Math.max(h[i - 1], hs[i - 1]); z < h[i]; z += dx / c) { const j = Math.round(i - z * c * k); if (j >= 0 && j < n) cnt[j] = Math.min(9, cnt[j] + 1); } }
 for (let i = 1; i < n - 1; i++) if (!cnt[i] && cnt[i - 1] && cnt[i + 1]) cnt[i] = 1;
-for (let i = 0; i < n; i++) { g.fillStyle = cnt[i] > 1 ? "#f0783f" : cnt[i] ? "#aeb8c1" : "#2f78c4"; g.fillRect(i, y0, 1.4, 13); }
-let t = -1; for (let i = 0; i < n; i++) if (lit(i) && (t < 0 || h[i] > h[t] + 0.01)) t = i;
+for (let i = i0, j = i0; i < i1; i = j) { const v = Math.min(2, cnt[i]); while (j < i1 && Math.min(2, cnt[j]) === v) j++; g.fillStyle = ["#2f78c4", "#aeb8c1", "#f0783f"][v]; g.fillRect(i, y0, j - i + (j < i1 ? 0.5 : 0), 12); }
+let t = -1; for (let i = i0; i < i1; i++) if (lit(i) && i - h[i] * c * k > i0 + 5 && (t < 0 || h[i] > h[t] + 0.5)) t = i;
 if (t >= 0 && h[t] > 4) {
-const x1 = X(s0) + t, j = x1 - h[t] * c * k;
-g.strokeStyle = fg; g.lineWidth = 1.5; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(x1, Y(h[t])); g.lineTo(j, top); g.lineTo(j, y0); g.stroke(); g.setLineDash([]);
-g.fillStyle = fg; g.beginPath(); g.arc(x1, Y(h[t]), 4, 0, 7); g.fill(); g.beginPath(); g.moveTo(j - 5, y0 - 8); g.lineTo(j + 5, y0 - 8); g.lineTo(j, y0 - 1); g.fill();
-g.font = "500 13px 'SY Text',sans-serif"; const txt = `${h[t].toFixed(0)} m high, imaged ${(h[t] * c).toFixed(0)} m closer to the radar`, w = g.measureText(txt).width, lx = S.clamp(x1 + 12, 4, W - w - 6); g.fillStyle = css.getPropertyValue("--bg") || "#e7ebef"; g.globalAlpha = 0.85; g.fillRect(lx - 4, Y(h[t]) - 21, w + 8, 19); g.globalAlpha = 1; g.fillStyle = fg; g.fillText(txt, lx, Y(h[t]) - 7);
+const y = Y(h[t]), j = t - h[t] * c * k;
+g.strokeStyle = fg; g.lineWidth = 1.5; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(t, y); g.lineTo(j, base); g.lineTo(j, y0); g.stroke(); g.setLineDash([]);
+g.fillStyle = fg; g.beginPath(); g.arc(t, y, 4, 0, 7); g.fill(); g.beginPath(); g.moveTo(j - 5, y0 - 8); g.lineTo(j + 5, y0 - 8); g.lineTo(j, y0 - 1); g.fill();
+g.font = "500 13px 'SY Text',sans-serif"; const txt = `${h[t].toFixed(0)} m high, imaged ${(h[t] * c).toFixed(0)} m closer${W < 420 ? "" : " to the radar"}`, w = g.measureText(txt).width;
+let lx = S.clamp(t + 12, 4, W - w - 6); if (y < r + 62 && lx < r + 38) lx = Math.min(r + 38, W - w - 6);
+g.fillStyle = bg; g.globalAlpha = 0.85; g.fillRect(lx - 4, y - 21, w + 8, 19); g.globalAlpha = 1; g.fillStyle = fg; g.fillText(txt, lx, y - 7);
 }
-g.font = "400 11.5px 'SY Mono',monospace"; g.fillStyle = css.getPropertyValue("--fg2") || "#55616c"; g.textAlign = "left"; g.fillText("radar this side", 2, 12); g.textAlign = "left"; g.fillText("image line", 2, y0 + 28); g.textAlign = "right"; g.fillText(`${len.toFixed(0)} m`, W - 2, y0 + 28); g.textAlign = "left";
+const o = 14; g.lineWidth = 1.2; g.strokeStyle = fg; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(o, o); g.lineTo(o, o + r + 12); g.stroke(); g.setLineDash([]);
+g.strokeStyle = "#c97a00"; g.lineWidth = 2; g.beginPath(); g.moveTo(o, o); g.lineTo(o + sx * (r + 12), o + sz * (r + 12)); g.stroke();
+g.strokeStyle = fg; g.lineWidth = 1.2; g.beginPath(); g.arc(o, o, r, Math.PI / 2 - th, Math.PI / 2); g.stroke();
+g.beginPath(); g.arc(o, o, 10, 0, 7); g.fillStyle = "#ffb021"; g.fill(); g.strokeStyle = "#0d1116"; g.lineWidth = 1.4; g.stroke();
+g.fillStyle = "#14100a"; g.font = "700 11px 'SY Text',sans-serif"; g.textAlign = "center"; g.fillText("R", o, o + 4);
+g.font = "400 11px 'SY Mono',monospace"; g.fillStyle = fg2; { const q = [`${s.inc.toFixed(0)}°`, o + (r + 15) * Math.sin(th / 2) + 3, o + (r + 15) * Math.cos(th / 2) + 4]; g.strokeStyle = bg; g.lineWidth = 4; g.lineJoin = "round"; g.strokeText(...q); g.fillText(...q); }
+const bar = [5, 10, 20, 50, 100, 200].find((v) => v * k > 46) || 200; g.textAlign = "left"; g.fillText("image line", 0, y0 + 27); g.textAlign = "right"; g.fillText(`${bar} m`, W - bar * k - 7, y0 + 27); g.textAlign = "left";
+g.fillRect(W - bar * k, y0 + 22, bar * k, 1.5); g.fillRect(W - bar * k, y0 + 19, 1.5, 7.5); g.fillRect(W - 1.5, y0 + 19, 1.5, 7.5);
 };
 const mark = () => {
-const e = E(), L = m.extent, l = S.$("#dial-cut"), x = 50 + (s.cx / L) * 100, y = 50 - (s.cy / L) * 100; l.setAttribute("x1", x - e[0] * 150); l.setAttribute("y1", y + e[1] * 150); l.setAttribute("x2", x + e[0] * 150); l.setAttribute("y2", y - e[1] * 150);
+const e = E(), x = 50 + (s.cx / m.extent) * 100, y = 50 - (s.cy / m.extent) * 100, put = (q, a, b) => { const l = S.$(q); l.setAttribute("x1", x + e[0] * a); l.setAttribute("y1", y - e[1] * a); l.setAttribute("x2", x + e[0] * b); l.setAttribute("y2", y - e[1] * b); };
+put("#dial-cut", -150, 150);
+if (view) { const f = 100 / m.extent; put("#dial-part", Math.max(view.a, -view.x0 / view.k) * f, Math.min(view.b, (box.W - view.x0) / view.k) * f); }
 };
+const dot = S.$("#dial-spot"), hair = S.$("#cut-spot");
+const spot = (t) => {
+const x = t == null || !view ? -1 : view.x0 + t * view.k, on = x >= 0 && x <= box.W && t >= view.a && t <= view.b, e = E();
+dot.toggleAttribute("hidden", !on); hair.hidden = !on; if (!on) return;
+dot.setAttribute("cx", 50 + ((s.cx + e[0] * t) / m.extent) * 100); dot.setAttribute("cy", 50 - ((s.cy + e[1] * t) / m.extent) * 100); hair.style.transform = `translateX(${x}px)`;
+};
+const put = (q, v) => { const e = S.$(q); if (e.shown !== v) { e.shown = v; e.innerHTML = v; } };
 const say = () => {
-S.$("#r-az-o").textContent = `looks toward ${Math.round(s.az) % 360}°`; S.$("#r-inc-o").textContent = `${s.inc.toFixed(1)}° from vertical`;
-S.$("#r-lay").textContent = (30 * cot()).toFixed(0) + " m"; S.$("#r-sha").textContent = (30 / cot()).toFixed(0) + " m";
+put("#r-az-o", `<i>looks toward </i>${Math.round(s.az) % 360}°`); put("#r-inc-o", `${s.inc.toFixed(1)}°<i> from vertical</i>`);
+put("#r-lay", (30 * cot()).toFixed(0) + " m"); put("#r-sha", (30 / cot()).toFixed(0) + " m");
 if (document.activeElement !== az) az.value = s.az; if (document.activeElement !== inc) inc.value = s.inc;
 };
-let queued = false, off = false, due = false;
-const all = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; if (!m) return; if (off) due = true; else render(); ring(); mark(); prof(); say(); }); };
+const paint = () => { if (!m) return; render(); ring(); prof(); mark(); say(); };
+const all = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; paint(); }); };
 S.onscreen(dial, (v) => { off = !v; if (v && due) { due = false; all(); } });
 const scene = async (id) => {
-s.id = id; const w = Object.assign({ id }, sk[id]), b = w.dir, [h, l] = await Promise.all([S.raster(b + "hgt.webp"), S.image(b + "lab.webp"), S.image(b + "sar.webp")]);
+s.id = id; const w = Object.assign({ id }, sk[id]), b = w.dir, [h, l] = await Promise.all([S.raster(b + "hgt.webp"), S.bitmap(b + "lab.webp"), S.image(b + "sar.webp")]);
 if (s.id !== id) return;
-if (gl) { for (const t of Object.values(tex)) gl.deleteTexture(t); tex = { h: S.gl.texture(gl, h, { linear: false }), l: S.gl.texture(gl, l, { linear: false }) }; }
-const d = S.pixels(h); hn = h.naturalWidth; hgt = new Float32Array(hn * hn); let best = 0;
+const d = S.pixels(h); hn = S.wide(h);
+if (gl) { for (const t of Object.values(tex)) gl.deleteTexture(t); tex = { h: blocks(d, hn), l: S.gl.texture(gl, l, { linear: false }) }; }
+hgt = new Float32Array(hn * hn); let best = 0;
 for (let i = 0; i < hn * hn; i++) { const v = d[i * 4] / 255; hgt[i] = v * v * w.hmax; if (hgt[i] > hgt[best] + 0.01) best = i; }
 s.cx = ((best % hn) + 4) * (w.extent / hn) - w.extent / 2; s.cy = w.extent / 2 - (Math.floor(best / hn) + 4) * (w.extent / hn);
 m = w; ref.src = S.url(b + "sar.webp"); S.$("#r-scene").textContent = `${id}, ${w.extent > 200 ? 512 : 154} m`;
-compare(false); s.inc = sk[id].inc;
+spot(null); compare(false); s.inc = sk[id].inc;
 };
 const go = (azTo, incTo, dur = 1.4) => {
 if (anim) S.loop.remove(anim);
 let d = ((azTo - s.az + 540) % 360) - 180; const a0 = s.az, i0 = s.inc; let t = 0;
 if (S.reduced()) { s.az = (azTo + 360) % 360; s.inc = incTo; all(); return; }
-anim = S.loop.add((_, dt) => { t = Math.min(1, t + dt / dur); const q = S.ease(t); s.az = (a0 + d * q + 360) % 360; s.inc = S.lerp(i0, incTo, q); all(); if (t >= 1) { anim = null; return false; } });
+anim = S.loop.add((_, dt) => { t = Math.min(1, t + dt / dur); const q = S.ease(t); s.az = (a0 + d * q + 360) % 360; s.inc = S.lerp(i0, incTo, q); paint(); if (t >= 1) { anim = null; return false; } });
 };
 const stop = () => { if (anim) { S.loop.remove(anim); anim = null; } };
-const wipe = (x) => { s.wipe = S.clamp(x); ref.style.clipPath = `inset(0 0 0 ${s.wipe * 100}%)`; beam.style.transform = `translateX(${s.wipe * S.$(".img", dial).clientWidth}px)`; };
-const compare = (v) => { s.cmp = v; dial.classList.toggle("cmp", v); ref.hidden = !v && !!gl; if (!gl) { v = s.cmp = false; dial.classList.remove("cmp"); } const b = S.$("#r-cmp"); b.setAttribute("aria-pressed", v); s.mark = v ? 0 : s.want; S.$("#r-mark").setAttribute("aria-pressed", s.mark === 1); if (v) { const k = sk[m.id]; go(k.az, k.inc, 1.2); wipe(0.5); } all(); };
-az.addEventListener("input", () => { stop(); if (s.cmp) compare(false); s.az = +az.value; all(); });
-inc.addEventListener("input", () => { stop(); if (s.cmp) compare(false); s.inc = +inc.value; all(); });
+const wipe = (x) => { s.wipe = S.clamp(x); ref.style.clipPath = `inset(0 0 0 ${s.wipe * 100}%)`; beam.style.transform = `translateX(${s.wipe * box.img}px)`; };
+const compare = (v) => { s.cmp = v; dial.classList.toggle("cmp", v); ref.hidden = !v && !!gl; if (!gl) { v = s.cmp = false; dial.classList.remove("cmp"); } const b = S.$("#r-cmp"); b.setAttribute("aria-pressed", v); s.mark = v ? 0 : s.want; S.$("#r-mark").setAttribute("aria-pressed", s.mark === 1); if (v) { const k = sk[m.id]; spot(null); go(k.az, k.inc, 1.2); wipe(0.5); } all(); };
+az.addEventListener("input", () => { stop(); spot(null); if (s.cmp) compare(false); s.az = +az.value; all(); });
+inc.addEventListener("input", () => { stop(); spot(null); if (s.cmp) compare(false); s.inc = +inc.value; all(); });
 S.$("#r-mark").onclick = (e) => { s.mark = s.mark ? 0 : 1; if (!s.cmp) s.want = s.mark; e.currentTarget.setAttribute("aria-pressed", s.mark === 1); all(); };
 S.$("#r-cmp").onclick = () => compare(!s.cmp);
 S.group("#r-scenes", (v) => { stop(); scene(v).then(() => { if (s.id === v) { s.az = sk[v].az; all(); } }, (e) => { console.error(e); if (s.id === v) S.$("#r-scene").textContent = `${m.id} (${v} could not be loaded)`; }); });
 let hold = null;
-const polar = (e) => { const r = dial.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2; return { r: Math.hypot(x, y) / r.width, a: (S.deg(Math.atan2(x, -y)) + 360) % 360, x: x / (r.width * 0.736) + 0.5, y: y / (r.width * 0.736) + 0.5 }; };
-dial.addEventListener("pointerdown", (e) => { const p = polar(e), img = p.x > 0 && p.x < 1 && p.y > 0 && p.y < 1; hold = img ? (s.cmp ? "wipe" : "cut") : "turn"; dial.setPointerCapture(e.pointerId); if (hold !== "wipe") stop(); move(e); });
-const move = (e) => {
-const p = polar(e);
-if (hold === "turn") { if (s.cmp) compare(false); s.az = (p.a + 180) % 360; all(); }
-else if (hold === "cut" ) { s.cx = (S.clamp(p.x) - 0.5) * m.extent; s.cy = (0.5 - S.clamp(p.y)) * m.extent; all(); }
-else if (s.cmp && p.x > 0 && p.x < 1) wipe(p.x);
+const where = (e) => {
+const r = dial.getBoundingClientRect(), i = pic.getBoundingClientRect(), u = ((e.clientX - r.left) / r.width) * 100, v = ((e.clientY - r.top) / r.height) * 100, x = (e.clientX - i.left) / i.width, y = (e.clientY - i.top) / i.height, d = E(), k = at(s.az + 180, R);
+return { a: (S.deg(Math.atan2(u - 50, 50 - v)) + 360) % 360, knob: Math.hypot(u - k[0], v - k[1]) < 5, x, y, inside: x > 0 && x < 1 && y > 0 && y < 1, t: m ? ((x - 0.5) * m.extent - s.cx) * d[0] + ((0.5 - y) * m.extent - s.cy) * d[1] : 0 };
 };
-dial.addEventListener("pointermove", (e) => { if (m && (hold || s.cmp)) move(e); });
+const move = (e) => {
+const p = where(e);
+if (hold === "turn") { if (s.cmp) compare(false); s.az = (p.a + 180) % 360; spot(null); all(); }
+else if (hold === "cut") { s.cx = (S.clamp(p.x) - 0.5) * m.extent; s.cy = (0.5 - S.clamp(p.y)) * m.extent; prof(); spot(0); all(); }
+else if (s.cmp && p.x > 0 && p.x < 1) wipe(p.x);
+else if (!s.cmp) spot(p.inside && !p.knob ? p.t : null);
+};
+dial.addEventListener("pointerdown", (e) => { if (!m) return; const p = where(e); hold = p.knob || !p.inside ? "turn" : s.cmp ? "wipe" : "cut"; dial.setPointerCapture(e.pointerId); if (hold !== "wipe") stop(); move(e); });
+dial.addEventListener("pointermove", (e) => { if (m) move(e); });
 for (const n of ["pointerup", "pointercancel"]) dial.addEventListener(n, () => (hold = null));
+for (const n of [dial, plot]) n.addEventListener("pointerleave", (e) => { if (!hold && e.pointerType !== "touch") spot(null); });
+for (const n of ["pointermove", "pointerdown"]) plot.addEventListener(n, (e) => { if (view && !s.cmp) spot((e.clientX - plot.getBoundingClientRect().left - view.x0) / view.k); });
 dial.addEventListener("keydown", (e) => {
 const v = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key]; if (!v || !m) return;
 e.preventDefault();
 if (s.cmp) { if (v[0]) wipe(s.wipe + v[0] * 0.04); return; }
-stop(); const L = m.extent / 2; s.cx = S.clamp(s.cx + (v[0] * m.extent) / 50, -L, L); s.cy = S.clamp(s.cy + (v[1] * m.extent) / 50, -L, L); all();
+stop(); spot(null); const L = m.extent / 2; s.cx = S.clamp(s.cx + (v[0] * m.extent) / 50, -L, L); s.cy = S.clamp(s.cy + (v[1] * m.extent) / 50, -L, L); all();
 });
-new ResizeObserver(() => m && all()).observe(cutc.parentElement);
+const sized = new ResizeObserver(() => { measure(); if (m) { spot(null); all(); if (s.cmp) wipe(s.wipe); } }); sized.observe(pic); sized.observe(plot);
 if (gl) await Promise.all([S.gl.ready(gl, P1), S.gl.ready(gl, P2)]);
 await scene(Object.keys(sk)[0]);
 const k = sk[m.id]; s.az = S.reduced() ? k.az : (k.az + 250) % 360; all();
 dial.dataset.ready = "1";
-if (!S.reduced()) { const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); go(k.az, k.inc, 4.2); } }, { threshold: 0.55 }); io.observe(dial); }
+if (!S.reduced()) { const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); go(k.az, k.inc, 4.2); } }, { threshold: 0.6 }); io.observe(plot); }
 };
 S.mods.levels = () => {
 const box = S.$("#levels"); if (!box) return;
@@ -1714,7 +1855,7 @@ const NAME = { photo: "Orthophoto", obsA: "Umbra, acquisition A", synA: "SynSAR,
 const start = !S.reduced() && map.clientWidth >= 540 ? "city" : "pairs";
 const s = { mode: start, prev: start, L: "obsA", R: "synA", acq: "A", t: 1, sel: 14, hover: 0, w: null };
 let W = 0, H = 0, d = 1, P = null, Q = null, anim = null;
-const sheet = {}, lost = new Set(), want = (n) => { if (!(n in sheet)) { sheet[n] = null; S.image(`twins/${n}.webp`).then((im) => { sheet[n] = im; cv.dataset.ready = "1"; paint(); }, (e) => { console.error(e); lost.add(n); }); } return sheet[n]; };
+const sheet = {}, lost = new Set(), want = (n) => { if (!(n in sheet)) { sheet[n] = null; S.bitmap(`twins/${n}.webp`).then((im) => { sheet[n] = im; cv.dataset.ready = "1"; paint(); }, (e) => { console.error(e); lost.add(n); }); } return sheet[n]; };
 const other = (a) => (a === "A" ? "B" : "A"), idx = (a) => (a === "A" ? 0 : 1);
 const rOf = (t, L, R) => { const o = L.startsWith("obs") ? L : R.startsWith("obs") ? R : null, y = L.startsWith("syn") ? L : R.startsWith("syn") ? R : null; if (!o || !y) return null; const a = o[3], b = y[3]; return (a === b ? t.m : t.s)[idx(a)]; };
 const layout = (mode) => {
@@ -1909,7 +2050,7 @@ P.forEach((q, i) => { const dx = q[0][0] - o[0], dy = q[0][1] - o[1], a = dx * v
 if (best) { select(best); const y = cv.getBoundingClientRect().top + P[best - 1][0][1]; if (y < 80 || y > window.innerHeight - 120) window.scrollBy({ top: y - window.innerHeight / 2, behavior: S.reduced() ? "instant" : "smooth" }); }
 });
 tools();
-await Promise.all(["obsA", "synA"].map((n) => S.image(`twins/${n}.webp`).then((im) => (sheet[n] = im))));
+await Promise.all(["obsA", "synA"].map((n) => S.bitmap(`twins/${n}.webp`).then((im) => (sheet[n] = im))));
 W = map.clientWidth; s.w = s.w || [0.56, 0.62]; relayout(false); select(14);
 if (start === "city" && s.mode === "city") {
 seen = new IntersectionObserver((es) => { clearTimeout(auto); if (es[es.length - 1].isIntersecting) auto = setTimeout(() => { stay(); setMode("pairs"); change("pairs"); }, 2600); }, { threshold: 0.28 });
@@ -2060,7 +2201,7 @@ size();
 S.near(host, async () => {
 seen = true; scroll();
 const [f, a] = await Promise.all([S.raster("stack/flow.webp"), S.raster("stack/attr.webp")]);
-flow = { d: S.pixels(f), w: f.naturalWidth }; attr = S.pixels(a);
+flow = { d: S.pixels(f), w: S.wide(f) }; attr = S.pixels(a);
 look(); needle(); host.dataset.ready = "1";
 }, "900px");
 };

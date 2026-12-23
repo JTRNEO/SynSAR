@@ -15,7 +15,7 @@
 <meta property="og:url" content="https://jtrneo.github.io/SynSAR/">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="preload" href="assets/fonts/sy-text.woff" as="font" type="font/woff" crossorigin>
-<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/site.css?v=bf46b4cf">
 <noscript><style>
 .stage{background:#080a0e url(assets/stage.webp) 68% 50%/cover}
 .intro .title .sr{position:static;clip-path:none}
@@ -159,21 +159,29 @@
       <p class="lead muted">Where a roof appears, which facade is bright, and what falls in shadow are fixed by 3D structure and acquisition geometry. Drag the radar around this world and change its incidence angle.</p>
     </div>
     <div class="play">
+      <div class="worlds"><div class="seg" role="group" aria-label="World" id="r-scenes"><button type="button" data-v="large_169" aria-pressed="true">Towers</button><button type="button" data-v="small_03917" aria-pressed="false">Street blocks</button><button type="button" data-v="small_10009" aria-pressed="false">Sports ground</button></div><span class="mono muted"><span class="sr">World shown: </span><span id="r-scene"></span></span></div>
       <div class="dial" id="dial" tabindex="0" role="application" aria-label="Radar around the world. Arrow keys move the vertical cut, or the dividing line in the comparison.">
-        <div class="img"><canvas id="dial-gl" role="img" aria-label="Radar geometry of the selected world, computed for the chosen look direction and incidence angle"></canvas><img class="ref" id="dial-ref" alt="SAR image of this world in the dataset" hidden><svg viewBox="0 0 100 100" aria-hidden="true" style="position:absolute;inset:0;width:100%;height:100%"><line id="dial-cut" stroke="#fff" stroke-width=".35" stroke-dasharray="1.4 1" opacity=".75"/></svg><i class="beam"></i><span class="who" style="left:10px">browser sketch</span><span class="who" style="right:10px">SynSAR</span></div>
+        <div class="img"><canvas id="dial-gl" role="img" aria-label="Radar geometry of the selected world, computed for the chosen look direction and incidence angle"></canvas><img class="ref" id="dial-ref" alt="SAR image of this world in the dataset" hidden><svg viewBox="0 0 100 100" aria-hidden="true"><line id="dial-cut" stroke="#fff" stroke-width=".35" stroke-dasharray="1.4 1" opacity=".5"/><line id="dial-part" stroke="#fff" stroke-width=".6" stroke-dasharray="1.4 1"/><circle id="dial-spot" r="1.5" fill="#ffb021" stroke="#0d1116" stroke-width=".5" hidden/></svg><i class="beam"></i><span class="who own">browser sketch</span><span class="who syn">SynSAR</span></div>
         <svg viewBox="0 0 100 100" id="dial-ring" aria-hidden="true"></svg>
       </div>
       <div class="ctl">
-        <p id="radar-nogl" class="note" hidden>This browser offers no WebGL 2, so the SAR image of the dataset takes the place of the sketch and does not follow the controls. The cut below does.</p>
         <div class="row"><label for="r-az"><span>Look direction</span><output id="r-az-o" for="r-az"></output></label><input type="range" id="r-az" min="0" max="359" step="1" value="0"></div>
         <div class="row"><label for="r-inc"><span>Incidence angle</span><output id="r-inc-o" for="r-inc"></output></label><input type="range" id="r-inc" min="15" max="65" step="0.5" value="40"></div>
+      </div>
+      <figure class="cut">
+        <div class="plot" id="cut"><canvas id="cut-c" role="img" aria-label="Vertical cut through the scene along the look direction, the radar on the left"></canvas><i class="spot" id="cut-spot" hidden></i></div>
+        <figcaption class="note"><span>Cut along the dashed line: <span class="nw"><span class="key" style="--k:#c97a00"></span>seen by the radar,</span> <span class="nw"><span class="key" style="--k:#3f8fe0"></span>in its shadow.</span></span> <span>The same line in the image: <span class="nw"><span class="key" style="--k:#aeb8c1"></span>one surface per pixel,</span> <span class="nw"><span class="key" style="--k:#f0783f"></span>several,</span> <span class="nw"><span class="key" style="--k:#2f78c4"></span>no return.</span></span></figcaption>
+      </figure>
+      <div class="more">
         <dl class="facts"><div><dt>shift of a 30 m roof toward the radar</dt><dd id="r-lay"></dd></div><div><dt>shadow behind it on flat ground</dt><dd id="r-sha"></dd></div></dl>
         <div class="btns"><button type="button" class="btn" id="r-mark" aria-pressed="true"><span class="key" style="--k:#ff7a45;margin:0"></span><span class="key" style="--k:#3f8fe0;margin:0 .2em 0 -.3em"></span>Mark layover and shadow</button><button type="button" class="btn" id="r-cmp" aria-pressed="false">Compare with SynSAR</button></div>
-        <div><p class="note" style="margin-bottom:8px">World shown: <span id="r-scene"></span></p><div class="seg" role="group" aria-label="World" id="r-scenes"><button type="button" data-v="large_169" aria-pressed="true">Towers</button><button type="button" data-v="small_03917" aria-pressed="false">Street blocks</button><button type="button" data-v="small_10009" aria-pressed="false">Sports ground</button></div></div>
-        <p class="note" id="r-sketch">This image is a sketch, not SynSAR. Your browser projects the height map of the world on flat ground, gives each land cover class its typical brightness in the dataset image, and adds speckle. “Compare” moves to the acquisition of the dataset image and shows what ray tracing, coherent returns and multiple bounces add.</p>
+        <p id="radar-nogl" class="note" hidden>This browser offers no WebGL 2, so the SAR image of the dataset takes the place of the sketch and does not follow the controls. The cut does.</p>
       </div>
     </div>
-    <figure class="cut"><canvas id="cut-c" role="img" aria-label="Vertical cut through the scene along the look direction"></canvas><figcaption class="note">Vertical cut along the dashed line, seen from the side; drag inside the image to move it. <span class="nw"><span class="key" style="--k:#c97a00"></span>Surfaces</span> the radar sees, <span class="nw"><span class="key" style="--k:#3f8fe0"></span>surfaces</span> in its shadow. The ground is taken as flat here; where a world has terrain, its elevation changes the shift. Below it, the line of the image: <span class="nw"><span class="key" style="--k:#aeb8c1"></span>one</span> surface per pixel, <span class="nw"><span class="key" style="--k:#f0783f"></span>several</span> surfaces in one pixel, <span class="nw"><span class="key" style="--k:#2f78c4"></span>no return.</span></figcaption></figure>
+    <div class="play-notes">
+      <p class="note" id="r-sketch">This image is a sketch, not SynSAR. Your browser projects the height map of the world on flat ground, gives each land cover class its typical brightness in the dataset image, and adds speckle. “Compare” moves to the acquisition of the dataset image and shows what ray tracing, coherent returns and multiple bounces add.</p>
+      <p class="note">Drag inside the image to move the cut. Point at the image or at the cut to mark the same place in both. The ground is taken as flat here; where a world has terrain, its elevation changes the shift.</p>
+    </div>
   </div>
 </section>
 <section class="sec day" id="simulator">
@@ -565,6 +573,6 @@ sar, opt, labels, height = arrays[<i class="s">"sar"</i>], arrays[<i class="s">"
   </div>
 </footer>
 <dialog id="box" aria-label="Figure"><form method="dialog"><button aria-label="Close">×</button></form><button type="button" class="pane" id="box-pane" aria-label="Enlarge the figure"><img id="box-im" alt=""></button><p id="box-cap"></p></dialog>
-<script src="assets/site.js"></script>
+<script src="assets/site.js?v=9240ed57"></script>
 </body>
 </html>
