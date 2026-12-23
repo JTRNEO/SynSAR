@@ -1,0 +1,570 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SynSAR: A Scene-Scale Physics-Based SAR Simulator and Dataset for Remote Sensing</title>
+<meta name="description" content="SynSAR images procedural 3D worlds with a physics-based X-band SAR simulator. The dataset pairs every SAR image with optical imagery, land cover, height and dense SAR–optical correspondences: 11,847 worlds of 154 m and 198 of 512 m.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="SynSAR: A Scene-Scale Physics-Based SAR Simulator and Dataset for Remote Sensing">
+<meta property="og:description" content="12,045 worlds, each with a simulated SAR image, optical imagery, land cover, height and dense correspondences.">
+<meta property="og:image" content="https://jtrneo.github.io/SynSAR/assets/preview.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#080a0e">
+<link rel="canonical" href="https://jtrneo.github.io/SynSAR/">
+<meta property="og:url" content="https://jtrneo.github.io/SynSAR/">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/sy-text.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="assets/site.css">
+<noscript><style>
+.stage{background:#080a0e url(assets/stage.webp) 68% 50%/cover}
+.intro .title .sr{position:static;clip-path:none}
+@media(min-width:761px){.intro{top:22vh}.cta{top:auto;bottom:12vh}}
+.stage>canvas,.gate,.cue,.steps,.tools,.sky,.atlas-foot,.explore,.ex-note,.play,.cut,.lev-grid,.tb,.tw-top,.tw,.tw-stats>div+div,#tw-levels,.chart,.rblock h4,.rblock>div+div>.note,.limited>:not(.head),.stack,#st-note,#get-pre,.get-rows,.get-sum,.get-out>.term,.tabbar,.term .btn,.mark{display:none!important}
+.tabs .term[hidden]{display:block!important}
+</style></noscript>
+</head>
+<body>
+<a class="skip" href="#abstract">Skip to the abstract</a>
+<header class="bar over" id="bar">
+  <a class="logo" href="#top" aria-label="SynSAR, back to top"><svg viewBox="8 -737 4362 904" aria-hidden="true"><path d="M8 -235H193Q196 -176 240 -144Q285 -113 370 -113Q444 -113 484 -136Q523 -159 523 -203Q523 -238 506 -255Q488 -272 454 -280Q419 -288 342 -297Q231 -310 164 -334Q97 -357 62 -400Q27 -442 27 -512Q27 -584 67 -634Q107 -685 181 -712Q255 -738 358 -738Q453 -738 524 -712Q594 -686 634 -635Q674 -584 679 -512H500Q495 -566 456 -592Q417 -617 351 -617Q283 -617 246 -594Q210 -572 210 -533Q210 -502 226 -486Q242 -470 278 -462Q314 -453 389 -445Q506 -431 572 -408Q638 -386 672 -341Q706 -296 706 -217Q706 -146 666 -95Q626 -44 550 -18Q473 9 363 9Q245 9 166 -21Q88 -51 49 -106Q10 -161 8 -235ZM765 32H840Q887 32 911 20Q935 7 948 -21L964 -53V-32L711 -537H895L993 -306L1043 -193H1044L1091 -306L1184 -537H1362L1099 28Q1064 104 1008 136Q951 167 859 167H765ZM1397 -537H1563L1568 -434H1571Q1598 -486 1652 -516Q1706 -546 1774 -546Q1884 -546 1946 -488Q2007 -429 2007 -295V0H1836V-265Q1836 -341 1808 -379Q1779 -417 1715 -417Q1672 -417 1638 -398Q1605 -379 1587 -345Q1569 -311 1569 -267V0H1397ZM2050 -235H2235Q2238 -176 2282 -144Q2327 -113 2412 -113Q2486 -113 2526 -136Q2565 -159 2565 -203Q2565 -238 2548 -255Q2530 -272 2496 -280Q2461 -288 2384 -297Q2273 -310 2206 -334Q2139 -357 2104 -400Q2069 -442 2069 -512Q2069 -584 2109 -634Q2149 -685 2223 -712Q2297 -738 2400 -738Q2495 -738 2566 -712Q2636 -686 2676 -635Q2716 -584 2721 -512H2542Q2537 -566 2498 -592Q2459 -617 2393 -617Q2325 -617 2288 -594Q2252 -572 2252 -533Q2252 -502 2268 -486Q2284 -470 2320 -462Q2356 -453 2431 -445Q2548 -431 2614 -408Q2680 -386 2714 -341Q2748 -296 2748 -217Q2748 -146 2708 -95Q2668 -44 2592 -18Q2515 9 2405 9Q2287 9 2208 -21Q2130 -51 2091 -106Q2052 -161 2050 -235ZM3069 -729H3295L3620 0H3420L3217 -487L3179 -576H3177L3139 -486L2936 0H2742ZM3031 -281H3326L3374 -147H2981ZM3663 -729H4116Q4244 -729 4307 -675Q4370 -621 4370 -525Q4370 -456 4334 -408Q4297 -361 4230 -342V-341Q4292 -329 4322 -295Q4352 -261 4352 -201V-75Q4352 -51 4354 -34Q4355 -18 4361 0H4181Q4177 -14 4176 -33Q4174 -52 4174 -74V-168Q4174 -202 4164 -222Q4154 -243 4130 -252Q4106 -262 4064 -262H3827V-396H4059Q4130 -396 4160 -423Q4190 -450 4190 -499Q4190 -549 4156 -572Q4122 -594 4059 -594H3841V0H3663Z"/></svg></a>
+  <nav aria-label="Page sections">
+    <a href="#worlds">Worlds</a>
+    <a class="mid" href="#radar">Simulator</a>
+    <a href="#twins">Twins</a>
+    <a href="#results">Results</a>
+    <a href="#data">Data</a>
+    <a class="wide" href="#cite">Cite</a>
+  </nav>
+</header>
+<main>
+<section class="hero" id="top" aria-label="SynSAR">
+  <div class="stage" id="stage">
+    <img class="poster" id="poster" alt="" hidden>
+    <canvas id="stage-gl" aria-hidden="true"></canvas>
+    <div class="intro" id="intro">
+      <h1 class="title"><span class="sr">SynSAR: </span>A Scene-Scale Physics&#8209;Based SAR Simulator and Dataset for Remote Sensing</h1>
+      <p class="authors"><span>Jian Song<sup class="a">1,2</sup>,</span> <span>Hongruixuan Chen<sup class="a">1,2</sup>,</span> <span>Hao Zheng<sup class="a">1</sup>,</span> <span>Pengyu Dai<sup class="a">1,2</sup>,</span> <span>Yafei Ou<sup class="a">1</sup>,</span> <span>Yuzeng Chen<sup class="a">2</sup>,</span> <span>Songxiao Yang<sup class="a">3</sup>,</span> <span>Junjue Wang<sup class="a">2</sup>,</span> <span>Junshi Xia<sup class="a">1</sup>,</span> <span>Ryo Natsuaki<sup class="a">2</sup>,</span> <span>Naoto Yokoya<sup class="a">1,2</sup></span></p>
+      <p class="aff"><span><sup class="a">1</sup> RIKEN</span> <span><sup class="a">2</sup> The University of Tokyo</span> <span><sup class="a">3</sup> Institute of Science Tokyo</span><br><span><a href="mailto:jian.song@riken.jp">jian.song@riken.jp</a></span> <span><a href="mailto:yokoya@k.u-tokyo.ac.jp">yokoya@k.u-tokyo.ac.jp</a></span></p>
+      <noscript><p class="aff">The scenes, maps and charts of this page need JavaScript. The paper contains the results.</p></noscript>
+    </div>
+    <div class="cta" id="cta">
+      <a class="btn main" href="https://arxiv.org/abs/2611.40899">Paper</a>
+      <a class="btn alt" href="https://huggingface.co/datasets/JTRNEO/SynSAR">Dataset</a>
+      <a class="btn alt" href="https://github.com/JTRNEO/SynSAR">GitHub</a>
+    </div>
+    <div class="gate" id="gate">
+      <label for="gate-range"><span>Move the wavefront</span><output id="gate-out" for="gate-range"></output></label>
+      <input type="range" id="gate-range" min="-330" max="330" step="0.5" value="-55" aria-describedby="gate-say gate-meta">
+      <p class="say" id="gate-say">SAR behind it, optical ahead. 3D view for illustration.</p>
+      <p class="mono meta" id="gate-meta">large_169: X band, HH, incidence 40.2°</p>
+    </div>
+    <a class="cue" id="cue" href="#how">How a radar sees this world<svg viewBox="0 0 12 15" aria-hidden="true"><path d="M6 1v12M1.5 8.5 6 13l4.5-4.5"/></svg></a>
+    <div class="probe" id="probe" aria-hidden="true"><svg></svg><div class="tag" hidden></div></div>
+  </div>
+  <div class="steps" id="steps">
+    <article class="step" id="how"><div>
+      <h2>A radar sorts by distance</h2>
+      <p>SAR measures range from the side. The amber surface is the set of points at one distance from the radar, drawn from the geometry of world large_169. Street, facade and roof that it touches together share one range, and a SAR pixel adds up all returns that share the same range and Doppler.</p>
+      <p class="small">The 3D view is rendered from the scene geometry for illustration; the SAR image laid on it and the optical image around it are those of the dataset. The front is computed for every pixel of the view, and slowed down so that you can see it.</p>
+    </div></article>
+    <article class="step"><div>
+      <h2>So towers fall toward it</h2>
+      <p>The top of a tower is closer to the sensor than its base, so it is imaged closer. At 35° incidence, a 30 m roof is imaged about 43 m from its footprint. Each dot here is a surface point moving to its place in the radar image.</p>
+      <dl class="fig">
+        <div><dt class="sr">Height</dt><dd><b>141.9 m</b><span>tallest point above ground in this world</span></dd></div>
+        <div><dt class="sr">Displacement</dt><dd><b>185 m</b><span>toward the radar, where its SAR image shows that point</span></dd></div>
+      </dl>
+      <p class="small">Incidence 40.2°. The ground falls toward the radar here, which adds to the displacement.</p>
+    </div></article>
+    <article class="step"><div>
+      <h2>And hide what stands behind</h2>
+      <p>Where a structure blocks the line of sight, the radar receives no echo: <span class="nw"><span class="key" style="--k:#3f8fe0"></span>shadow.</span> Where a roof, a facade and the street arrive together, they pile up: <span class="nw"><span class="key" style="--k:#ff7a45"></span>layover.</span> SynSAR stores both as masks with every image.</p>
+      <p class="small">Masks of world large_169 as stored in the dataset.</p>
+    </div></article>
+    <article class="step"><div>
+      <h2>SynSAR keeps every address</h2>
+      <p>Labels drawn on maps or optical images do not align with the radar image at such structures. SynSAR projects every surface point visible in the optical image into the SAR image, and marks where layover and shadow make a match unreliable.</p>
+      <p class="probe-hint"><strong><span class="mouse">Move the pointer over the towers</span><span class="finger">Tap the towers</span></strong> to see where the radar image shows each point.</p>
+    </div></article>
+  </div>
+</section>
+<section class="sec day" id="abstract">
+  <div class="edge" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 100 L100 0 V101 H0Z"/><line x1="0" y1="100" x2="100" y2="0"/></svg></div>
+  <div class="wrap abs">
+    <div class="txt">
+      <h2>Images simulated from physics, labels from geometry</h2>
+      <p>Synthetic aperture radar (SAR) images the Earth by day and night and through clouds, but very-high-resolution (VHR) SAR analysis remains limited by scarce reliable supervision. Synthetic data offer a remedy, but SAR appearance is determined by 3D structure, acquisition geometry, and microwave scattering: optical-to-SAR translation typically models none of these explicitly, and many physics-based simulators focus on isolated targets or predefined scenes. We present SynSAR, a scene-scale physics-based SAR simulator for generating deep-learning training data. It builds procedural 3D worlds, square synthetic scenes of terrain, buildings, roads, and vegetation, and forms X-band SAR images through GPU ray tracing, explicit coherent multi-bounce returns, statistical sub-resolution scattering, and band-limited image formation. It agrees with analytic and statistical references for layover, radar cross sections, and speckle. Each world provides paired optical imagery, land cover maps, height, and validity-aware dense SAR–optical correspondences. Our dataset comprises 11,847 worlds of 154 × 154 m for land cover mapping and height estimation and 198 of 512 × 512 m for registration, with typical resolutions of 0.25–1.4 m. Trained only on SynSAR and tested on real benchmarks, five SAR–optical matchers outperform their counterparts trained on co-registered real pairs by at least 3.5 points in success rate within 10 pixels, and height models outperform cross-city real-trained baselines by 0.74–1.32 m in MAE. Adding SynSAR to limited real supervision improves all three tasks. Controlled experiments reveal how imaging mechanisms affect each task, and digital twins show that SynSAR, unlike a translation baseline, follows the real acquisition geometry.</p>
+    </div>
+    <dl class="finds">
+      <div><dt>12,045</dt><dd>worlds, each with SAR, optical imagery, land cover, height and correspondences: 11,847 of 154 m and 198 of 512 m. <a href="#worlds">See them all</a></dd></div>
+      <div><dt>5 of 5</dt><dd>SAR–optical matchers trained only on SynSAR beat the same matchers trained on co-registered real pairs, by 3.5–35.6 points. <a href="#registration">Registration</a></dd></div>
+      <div><dt>0.74–1.32 m</dt><dd>lower building height error than models trained on real data from another city. <a href="#height">Height</a></dd></div>
+      <div><dt>r = 0.37</dt><dd>mean correlation of digital-twin renderings with the real image of the same acquisition geometry, against −0.12 and −0.13 for the opposite one. <a href="#twins">Twins</a></dd></div>
+      <div><dt>0.36 px</dt><dd>median round-trip discrepancy of the dense SAR–optical correspondences over all worlds.</dd></div>
+    </dl>
+  </div>
+</section>
+<section class="sec night" id="worlds">
+  <div class="edge" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 100 L100 0 V101 H0Z"/><line x1="0" y1="100" x2="100" y2="0"/></svg></div>
+  <div class="wrap">
+    <div class="atlas-top">
+      <h2>All 12,045 worlds at once</h2>
+      <p class="lead muted">Every tile is one world, on terrain from coastal plains and valley towns to terraced and forested hills. Switch the sensor, sort them, zoom in, open one.</p>
+    </div>
+    <div class="tools">
+      <div class="seg" role="group" aria-label="Sensor" id="atlas-sensor"><button type="button" data-v="0" aria-pressed="false">Optical</button><button type="button" data-v="1" aria-pressed="false">SAR</button><button type="button" data-v="0.5" aria-pressed="true">Both</button></div>
+      <span class="sp"></span>
+      <div class="grp"><span class="lab" id="atlas-by">Arrange by</span>
+      <div class="seg" role="group" aria-labelledby="atlas-by" id="atlas-layout"><button type="button" data-v="mosaic" aria-pressed="true">Similarity</button><button type="button" data-v="cover" aria-pressed="false">Land cover</button><button type="button" data-v="inc" aria-pressed="false">Incidence</button><button type="button" data-v="look" aria-pressed="false">Look direction</button><button type="button" data-v="product" aria-pressed="false">Resolution</button></div></div>
+    </div>
+  </div>
+  <div class="sky" id="sky">
+    <canvas id="sky-gl" tabindex="0" role="application" aria-label="Map of all worlds. Arrow keys move the selection, Enter opens a world, plus and minus zoom."></canvas>
+    <div class="axis" id="sky-axis" aria-hidden="true"></div>
+    <div class="tip" id="sky-tip" hidden></div>
+    <div class="card" id="sky-card" hidden aria-live="polite"></div>
+    <div class="zoom"><button type="button" id="sky-any" class="w">Random world</button><button type="button" id="sky-out" aria-label="Zoom out">−</button><button type="button" id="sky-in" aria-label="Zoom in">+</button></div>
+  </div>
+  <div class="wrap atlas-foot">
+    <p class="note" id="atlas-note"></p>
+  </div>
+</section>
+<section class="sec day explore" id="explore">
+  <div class="edge" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 100 L100 0 V101 H0Z"/><line x1="0" y1="100" x2="100" y2="0"/></svg></div>
+  <div class="ex" id="ex">
+    <canvas id="ex-gl" role="img" aria-label="Three-dimensional view of the selected world with the selected layer laid on its surfaces"></canvas>
+    <svg class="ex-line" id="ex-line" aria-hidden="true"></svg>
+    <div class="ex-head inv">
+      <h2>Inside one world</h2>
+      <p class="lead"><span class="mouse">Point at</span><span class="finger">Touch</span> the radar image: every surface in the scene that shares that pixel lights up. With layover, a street, a facade and a roof can be one pixel.</p>
+    </div>
+    <p class="ex-load inv" id="ex-load" hidden>Loading world</p>
+    <div class="ex-info" id="ex-info"></div>
+    <div class="seg ex-lay" role="group" aria-label="Layer on the scene" id="ex-lay"><button type="button" data-v="optical" aria-pressed="true">Optical</button><button type="button" data-v="sar" aria-pressed="false">SAR</button><button type="button" data-v="land" aria-pressed="false">Land cover</button><button type="button" data-v="height" aria-pressed="false">Height</button></div>
+    <div class="ex-maps" id="ex-maps">
+      <div class="ex-map"><h3>SAR image</h3><div class="pic" id="ex-a" tabindex="0" role="application" aria-label="SAR image of the world. Arrow keys move the point."><canvas></canvas><i class="blk" hidden></i><i class="dot" hidden></i></div></div>
+      <div class="ex-map"><h3><span class="mini" role="group" aria-label="Second map" id="ex-second"><button type="button" data-v="optical" aria-pressed="true">Optical</button><button type="button" data-v="land" aria-pressed="false">Land cover</button><button type="button" data-v="height" aria-pressed="false">Height</button></span></h3><div class="pic" id="ex-b"><canvas></canvas><i class="blk" hidden></i><i class="dot" hidden></i></div></div>
+      <p class="ex-say" id="ex-say" aria-live="polite"></p>
+    </div>
+  </div>
+  <div class="ex-strip"><ul id="ex-strip" aria-label="Worlds"></ul></div>
+</section>
+<section class="night ex-note"><div class="wrap"><p class="note">The 3D views are rendered from the scene geometry for illustration and are not files of the dataset. The SAR image, land cover and height laid on them are those of the dataset, as are the optical image on the ground around the block and the validity flags. Which surfaces the radar sees is estimated here from the height map. The amber mark is wider than a pixel so that it can be seen: 1.5 m around it, or 2.1 m in worlds of 512 m. Its line is perpendicular to the line of sight; it is dotted where a surface hides it.</p></div></section>
+<section class="sec day" id="radar">
+  <div class="edge" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 100 L100 0 V101 H0Z"/><line x1="0" y1="100" x2="100" y2="0"/></svg></div>
+  <div class="wrap">
+    <div class="head">
+      <h2>Move the radar</h2>
+      <p class="lead muted">Where a roof appears, which facade is bright, and what falls in shadow are fixed by 3D structure and acquisition geometry. Drag the radar around this world and change its incidence angle.</p>
+    </div>
+    <div class="play">
+      <div class="dial" id="dial" tabindex="0" role="application" aria-label="Radar around the world. Arrow keys move the vertical cut, or the dividing line in the comparison.">
+        <div class="img"><canvas id="dial-gl" role="img" aria-label="Radar geometry of the selected world, computed for the chosen look direction and incidence angle"></canvas><img class="ref" id="dial-ref" alt="SAR image of this world in the dataset" hidden><svg viewBox="0 0 100 100" aria-hidden="true" style="position:absolute;inset:0;width:100%;height:100%"><line id="dial-cut" stroke="#fff" stroke-width=".35" stroke-dasharray="1.4 1" opacity=".75"/></svg><i class="beam"></i><span class="who" style="left:10px">browser sketch</span><span class="who" style="right:10px">SynSAR</span></div>
+        <svg viewBox="0 0 100 100" id="dial-ring" aria-hidden="true"></svg>
+      </div>
+      <div class="ctl">
+        <p id="radar-nogl" class="note" hidden>This browser offers no WebGL 2, so the SAR image of the dataset takes the place of the sketch and does not follow the controls. The cut below does.</p>
+        <div class="row"><label for="r-az"><span>Look direction</span><output id="r-az-o" for="r-az"></output></label><input type="range" id="r-az" min="0" max="359" step="1" value="0"></div>
+        <div class="row"><label for="r-inc"><span>Incidence angle</span><output id="r-inc-o" for="r-inc"></output></label><input type="range" id="r-inc" min="15" max="65" step="0.5" value="40"></div>
+        <dl class="facts"><div><dt>shift of a 30 m roof toward the radar</dt><dd id="r-lay"></dd></div><div><dt>shadow behind it on flat ground</dt><dd id="r-sha"></dd></div></dl>
+        <div class="btns"><button type="button" class="btn" id="r-mark" aria-pressed="true"><span class="key" style="--k:#ff7a45;margin:0"></span><span class="key" style="--k:#3f8fe0;margin:0 .2em 0 -.3em"></span>Mark layover and shadow</button><button type="button" class="btn" id="r-cmp" aria-pressed="false">Compare with SynSAR</button></div>
+        <div><p class="note" style="margin-bottom:8px">World shown: <span id="r-scene"></span></p><div class="seg" role="group" aria-label="World" id="r-scenes"><button type="button" data-v="large_169" aria-pressed="true">Towers</button><button type="button" data-v="small_03917" aria-pressed="false">Street blocks</button><button type="button" data-v="small_10009" aria-pressed="false">Sports ground</button></div></div>
+        <p class="note" id="r-sketch">This image is a sketch, not SynSAR. Your browser projects the height map of the world on flat ground, gives each land cover class its typical brightness in the dataset image, and adds speckle. “Compare” moves to the acquisition of the dataset image and shows what ray tracing, coherent returns and multiple bounces add.</p>
+      </div>
+    </div>
+    <figure class="cut"><canvas id="cut-c" role="img" aria-label="Vertical cut through the scene along the look direction"></canvas><figcaption class="note">Vertical cut along the dashed line, seen from the side; drag inside the image to move it. <span class="nw"><span class="key" style="--k:#c97a00"></span>Surfaces</span> the radar sees, <span class="nw"><span class="key" style="--k:#3f8fe0"></span>surfaces</span> in its shadow. The ground is taken as flat here; where a world has terrain, its elevation changes the shift. Below it, the line of the image: <span class="nw"><span class="key" style="--k:#aeb8c1"></span>one</span> surface per pixel, <span class="nw"><span class="key" style="--k:#f0783f"></span>several</span> surfaces in one pixel, <span class="nw"><span class="key" style="--k:#2f78c4"></span>no return.</span></figcaption></figure>
+  </div>
+</section>
+<section class="sec day" id="simulator">
+  <div class="wrap">
+    <div class="eqn" id="equation">
+      <div class="head">
+        <h2>An image is a coherent sum of echoes</h2>
+        <p class="lead muted">SynSAR resolves structure and samples roughness. What is far larger than the 3 cm wavelength is traced; what varies at its scale is described by its expected power.</p>
+      </div>
+      <div class="form" role="group" aria-label="Image equation: s of r equals the sum of coherent returns, plus the sum of incoherent returns, plus thermal noise">
+        <div class="t"><i>s</i>(𝐫)</div><div class="t none">=</div>
+        <div class="t" style="--k:var(--c-syn)"><span class="sum">∑<small><i>n</i></small></span><i>A<sub>n</sub></i> <i>h</i>(𝐫 − 𝐫<sub><i>n</i></sub>)</div><div class="t none">+</div>
+        <div class="t" style="--k:var(--c-real)"><span class="sum">∑<small><i>m</i></small></span><i>a<sub>m</sub></i> <i>h</i>(𝐫 − 𝐫<sub><i>m</i></sub>)</div><div class="t none">+</div>
+        <div class="t"><i>w</i>(𝐫)</div>
+        <div class="c" style="--k:var(--fg)"><strong>Complex image</strong>Every return appears as a copy of the point-spread function <i class="m">h</i>, which sets resolution and sidelobes.</div><div class="none"></div>
+        <div class="c" style="--k:var(--c-syn)"><strong>Coherent returns</strong>Buildings, terrain and tree trunks are traced. Each amplitude keeps its phase, which gives glints, corner reflections and wall–ground returns.</div><div class="none"></div>
+        <div class="c" style="--k:var(--c-real)"><strong>Incoherent returns</strong>Surface roughness and foliage. Drawn as <span class="nw"><i class="m">a<sub>m</sub></i> ∼ <span class="mm">𝒞𝒩</span>(0, <i class="m">P<sub>m</sub></i>)</span> from their expected power, they form speckle with the correct mean power.</div><div class="none"></div>
+        <div class="c" style="--k:var(--c-zero)"><strong>Thermal noise</strong>of power <i class="m">N</i><sub>0</sub>.</div>
+      </div>
+      <div class="pipe">
+        <button type="button" class="paperfig" data-fig="figs/pipeline.webp" data-alt="The four stages of the simulator: ray tracing, scattering mechanisms, image formation and products" data-cap="SynSAR simulation pipeline for a 108 m window of one world (HH, 42° incidence, three looks). Red circles track the same corner flash. (a) Ray tracing produces coherent complex amplitudes and incoherent powers at zero-Doppler coordinates. The upper row shows supervision derived from the same 3D world. (b) Isolated intensity contributions from four scattering mechanisms. (c) Coherent returns interfere according to their propagation phase, while circular Gaussian incoherent returns add in expected power. (d) Azimuth sub-looks are geocoded in the complex domain, detected, and averaged. Drawings are schematic; images and curves are simulated. Figure 2 of the paper."><img src="assets/figs/pipeline.webp" loading="lazy" width="2400" height="1917" alt="Simulation pipeline: from ray tracing through scattering and image formation to the products (figure 2 of the paper)"></button>
+        <dl class="facts2">
+          <div><dt>up to 5</dt><dd>specular bounces per ray, with the polarized field carried through Fresnel reflection and roughness attenuation</dd></div>
+          <div><dt>about 3 × 10⁸</dt><dd>contributions form the image of a 154 m world, about 3 × 10⁹ that of a 512 m world</dd></div>
+          <div><dt>about 200</dt><dd>small worlds per GPU-hour, or 7 large ones, on a single NVIDIA GB200 GPU</dd></div>
+          <div><dt>direct</dt><dd>evaluation of the image equation, without synthesizing or focusing raw echoes</dd></div>
+        </dl>
+      </div>
+    </div>
+
+    <div class="lev" id="levels">
+      <div class="head">
+        <h2>Switch the physics off, step by step</h2>
+        <p class="lead muted">Because every product comes from one world, a scattering mechanism can be removed while the scene and its labels stay fixed. Models trained at each of seven levels show what real tasks gain from it.</p>
+      </div>
+      <div class="lev-grid">
+        <div>
+          <div class="lev-pic" id="lev-pic"><img alt="" id="lev-a"><img alt="" id="lev-b"><i class="beam" id="lev-beam" hidden></i></div>
+          <p class="note" style="margin-top:10px">World large_169 at each level, all with the same display range. North is up; the radar looks from the upper left.</p>
+        </div>
+        <div>
+          <div class="lev-tabs" id="lev-tabs" role="group" aria-label="Simulation level"></div>
+          <div class="lev-what" id="lev-what" aria-live="polite"></div>
+          <div class="lev-charts" id="lev-charts">
+            <div><h4>Land cover mapping</h4><p>mIoU in %, higher is better</p><div class="chart" data-c="miou"></div></div>
+            <div><h4>Registration</h4><p>matches within 10 px in %, higher is better</p><div class="chart" data-c="reg"></div></div>
+            <div><h4>Building height, SN6</h4><p>mean error in m, lower is better</p><div class="chart" data-c="sn6"></div></div>
+            <div><h4>Building height, AMS</h4><p>mean error in m, lower is better</p><div class="chart" data-c="ams"></div></div>
+          </div>
+          <div id="lev-table"></div>
+          <p class="note" style="margin-top:12px">Trained on SynSAR only, tested on real data: DINOv3 for land cover and height, MINIMA-RoMa for registration. Mean and standard deviation over three seeds. For registration, the step from L0 to L1 also changes the correspondence supervision.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="val" id="validation">
+      <div class="head">
+        <h2>Checked against theory</h2>
+        <p class="lead muted">Imaging geometry, canonical scattering responses and image formation are validated against analytic and statistical references.</p>
+      </div>
+      <div class="val-grid">
+        <dl class="val-list">
+          <div><dt>0.05 m</dt><dd>median absolute error of layover and shadow extents against closed-form predictions, across 14 acquisition configurations</dd></div>
+          <div><dt>0.34 dB</dt><dd>largest difference between peak radar cross sections of canonical reflectors and the analytic solutions</dd></div>
+          <div><dt>π</dt><dd>phase difference between HH and VV in dihedral reflections, as expected</dd></div>
+          <div><dt>1.00 and 9.07</dt><dd>equivalent number of looks of single- and nine-look speckle, which follows the expected Gamma distributions</dd></div>
+          <div><dt>Sidelobes</dt><dd>Point responses match theoretical levels, and uniform-window sidelobes agree with those of point targets measured in real Umbra images.</dd></div>
+        </dl>
+        <button type="button" class="paperfig" data-fig="figs/validation.webp" data-alt="Validation of SynSAR against analytic references" data-cap="Physical and statistical validation of SynSAR. (a) Layover and shadow extent errors against analytic predictions across 14 acquisition configurations (median absolute error: 0.05 m). (b) Peak radar cross section errors of canonical reflectors and dihedral HH–VV phase difference. (c) Simulated point responses and speckle distributions compared with theory and with point targets in real SAR images (Umbra, uniform window). Figure 3 of the paper."><img src="assets/figs/validation.webp" loading="lazy" width="1968" height="2174" alt="Plots of layover and shadow errors, radar cross section errors, point responses and speckle distributions (figure of the paper)"></button>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="sec night twins" id="twins">
+  <div class="edge" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 100 L100 0 V101 H0Z"/><line x1="0" y1="100" x2="100" y2="0"/></svg></div>
+  <div class="wrap">
+    <div class="head">
+      <h2>Next to a real radar image</h2>
+      <p class="lead muted">Digital twins of 60 Amsterdam tiles, each rendered under the geometry of two Umbra acquisitions, A and B, that look from opposite directions. Every rendering can be held against the observed image.</p>
+    </div>
+  </div>
+
+  <div class="tb" id="tb">
+    <canvas id="tb-gl" role="img" aria-label="A block of twin tile twin_14 in three dimensions, standing in its map tile"></canvas>
+    <div class="tb-ui"><div class="wrap">
+      <div class="tb-say" id="tb-say" aria-live="polite"></div>
+      <div class="tb-ctl">
+        <div class="seg" role="group" aria-label="Stage of the twin" id="tb-lay"><button type="button" data-v="prisms" aria-pressed="true">3DBAG prisms</button><button type="button" data-v="clay" aria-pressed="false">Twin geometry</button><button type="button" data-v="twin" aria-pressed="false">Materials</button><button type="button" data-v="syn" aria-pressed="false">SynSAR</button><button type="button" data-v="obs" aria-pressed="false">Umbra, observed</button></div>
+        <div class="seg" role="group" aria-label="Acquisition" id="tb-acq"><button type="button" data-v="A" aria-pressed="true">Acquisition A</button><button type="button" data-v="B" aria-pressed="false">B</button></div>
+      </div>
+    </div></div>
+  </div>
+
+  <div class="wrap">
+    <div class="tw-top">
+      <h3>All sixty tiles, observed and simulated</h3>
+      <div class="tools">
+        <div class="seg" role="group" aria-label="Arrangement" id="tw-mode"><button type="button" data-v="pairs" aria-pressed="true">Side by side</button><button type="button" data-v="city" aria-pressed="false">City map</button><button type="button" data-v="corr" aria-pressed="false">By correlation</button></div>
+        <span class="pick"><span class="lab">Left</span><select id="tw-L" aria-label="Left image"></select></span>
+        <span class="pick"><span class="lab">Right</span><select id="tw-R" aria-label="Right image"></select></span>
+        <div class="seg" role="group" aria-label="Acquisition" id="tw-acq" hidden><button type="button" data-v="A" aria-pressed="true">Acquisition A</button><button type="button" data-v="B" aria-pressed="false">Acquisition B</button></div>
+      </div>
+    </div>
+    <div class="tw" id="tw">
+      <div class="tw-left"><div class="tw-map" id="tw-map">
+        <div class="tw-tags l" id="tw-tags" aria-hidden="true"><span id="tw-tagL"></span></div>
+        <div class="tw-tags r" aria-hidden="true"><span id="tw-tagR"></span></div>
+        <canvas id="tw-c" tabindex="0" role="application" aria-label="The sixty twin tiles, observed and simulated. Arrow keys choose a tile, Enter opens it in full size. On the city map, Shift with an arrow key moves the line."></canvas>
+        <div class="tw-legend" id="tw-legend"></div>
+        <div class="tw-inset" id="tw-inset">these three lie 768 m east of the map</div>
+      </div></div>
+      <aside class="tw-side" id="tw-side" aria-label="Selected tile">
+        <div class="tw-head"><button type="button" id="tw-prev" aria-label="Previous tile">←</button><h3 id="tw-name"></h3><button type="button" id="tw-next" aria-label="Next tile">→</button></div>
+        <div class="tw-grid" id="tw-grid">
+          <span class="h">Umbra, observed</span><span></span><span class="h">SynSAR</span>
+          <img id="tw-obsA" width="512" height="512" alt=""><svg viewBox="0 0 80 100" preserveAspectRatio="none" aria-hidden="true"></svg><img id="tw-synA" width="512" height="512" alt="">
+          <span class="f">acquisition A</span><span></span><span class="f">geometry A</span>
+          <img id="tw-obsB" width="512" height="512" alt=""><svg aria-hidden="true"></svg><img id="tw-synB" width="512" height="512" alt="">
+          <span class="f">acquisition B</span><span></span><span class="f">geometry B</span>
+          <svg class="links" id="tw-links" aria-hidden="true"></svg>
+        </div>
+        <p class="tw-r" id="tw-r"></p>
+        <button type="button" class="btn" id="tw-open">Open in full size</button>
+      </aside>
+    </div>
+
+    <div class="tw-stats">
+      <div>
+        <h3>The rendering follows the acquisition</h3>
+        <p class="body muted" style="margin-top:14px">The twin is the same in both renderings, so the agreement comes from the simulated acquisition geometry. It is moderate, and the materials are approximate. A translation baseline, which starts from the real orthophoto and has no geometry input, agrees with neither acquisition; translators conditioned on acquisition geometry may differ.</p>
+      </div>
+      <div>
+        <h4>Mean correlation <i class="m">r</i> with an observed image, 60 tiles</h4>
+        <div class="chart" id="tw-mean"></div>
+        <div id="tw-table"></div>
+      </div>
+    </div>
+    <details class="tbl" id="tw-levels"><summary>Twins formed at the lower simulation levels</summary></details>
+    <p class="note" style="margin-top:34px"><i class="m">r</i> is the Pearson correlation between two images of a tile, computed on intensities averaged over 2 m blocks, in decibels. Images are shown in decibels relative to their median, ±15 dB. The 3D views are rendered from scene geometry for illustration and are not files of the dataset; surfaces take the image value at the place where a SAR image shows them, and surfaces the radar does not see stay dark.</p>
+    <p class="note" style="margin-top:12px">Observed SAR images: Umbra Open Data Program (CC BY 4.0). Orthophotos: Beeldmateriaal.nl (CC BY 4.0). Both are shown for comparison and are not part of the dataset. Buildings of the twins: © 3DBAG by tudelft3d and 3DGI (CC BY 4.0). Trees: AHN4 (CC0 1.0). Land cover: the Dutch large-scale topographic map (BGT), from the PDOK service, which states CC0 1.0.</p>
+  </div>
+</section>
+<dialog id="tw-dlg" aria-label="Twin tile in full size"><form method="dialog"><button aria-label="Close">×</button></form><div class="big" id="tw-big"></div></dialog>
+<section class="sec day res" id="results">
+  <div class="edge" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 100 L100 0 V101 H0Z"/><line x1="0" y1="100" x2="100" y2="0"/></svg></div>
+  <div class="wrap">
+    <div class="head">
+      <h2>Trained on simulation, tested on real data</h2>
+      <p class="lead muted">Models trained on SynSAR alone face three real tasks. Where training on real data is better, the charts show it.</p>
+    </div>
+
+    <div class="rblock" id="registration">
+      <div>
+        <h3>SAR–optical registration</h3>
+        <p class="big1"><b>5 of 5</b> matchers do better with SynSAR than with real pairs</p>
+        <p class="body muted">Each matcher is fine-tuned for 12,000 steps, either on SynSAR or on co-registered real pairs, and tested on 1,106 control points in six real scenes. SynSAR leads by 3.5–35.6 points, and on 4–6 of the six scenes. The two sources differ in correspondence supervision and scene diversity, not only in appearance.</p>
+      </div>
+      <div>
+        <h4>Control points matched within 10 pixels</h4>
+        <div id="reg-leg"></div>
+        <div class="chart" id="reg-chart"></div>
+        <div id="reg-table"></div>
+      </div>
+    </div>
+
+    <div class="rblock" id="height">
+      <div>
+        <h3>Building height</h3>
+        <p class="big1"><b>0.74–1.32 m</b> lower error than real training in the other city</p>
+        <p class="body muted">A model trained on real data is most accurate in its own city and degrades in the other one. Without training on either city, SynSAR generalizes across cities better than real training in another city, although real training in the same city remains best.</p>
+      </div>
+      <div>
+        <div id="hgt-leg"></div>
+        <div class="two">
+          <div><h4>Tested in Rotterdam (SN6)</h4><div class="chart" id="hgt-sn6"></div></div>
+          <div><h4>Tested in Amsterdam (AMS)</h4><div class="chart" id="hgt-ams"></div></div>
+        </div>
+        <p class="note">Mean absolute error on building pixels in meters, with DINOv3; lower is better. Adaptation: a teacher–student step on unlabeled real SAR images.</p>
+        <div id="hgt-table"></div>
+      </div>
+    </div>
+
+    <div class="rblock" id="landcover">
+      <div>
+        <h3>Land cover mapping</h3>
+        <p class="big1"><b>23.4%</b> mIoU without any real label, <b>27.5%</b> with adaptation</p>
+        <p class="body muted">Models trained on real SAR remain more accurate (31.4–37.3% with DINOv3). The gap is uneven: SynSAR comes within 3.6–5.9 IoU points of training on OEM-SAR pseudo labels for trees, roads and developed areas, and trails it widely for agriculture and water.</p>
+      </div>
+      <div>
+        <div id="lc-leg"></div>
+        <div class="two">
+          <div><h4>DINOv3</h4><div class="chart" id="lc-dino"></div></div>
+          <div><h4>U-Net</h4><div class="chart" id="lc-unet"></div></div>
+        </div>
+        <p class="note">Mean IoU over eight classes in %, on 490 human-labeled OEM-SAR test images; higher is better.</p>
+        <div id="lc-table"></div>
+      </div>
+    </div>
+
+    <div class="limited" id="limited">
+      <div class="head">
+        <h3>With a little real data</h3>
+        <p class="body muted">Real supervision is added step by step, either by fine-tuning a SynSAR model or by mixing synthetic and real samples in equal shares. Mixing gains 6.8 mIoU points with 1% of the real training images and 2.5 with 5%, with no detectable gain at 25% or above. For height it lowers the error at every fraction, in both cities. In registration, one real scene alone gives results that depend strongly on the scene; mixing narrows that range.</p>
+      </div>
+      <div id="lim-leg"></div>
+      <div class="four">
+        <div><h4>Land cover, mIoU (%)</h4><div class="chart" data-c="land"></div></div>
+        <div><h4>Registration, within 10 px (%)</h4><div class="chart" data-c="reg"></div></div>
+        <div><h4>Height, Rotterdam (error in m)</h4><div class="chart" data-c="sn6"></div></div>
+        <div><h4>Height, Amsterdam (error in m)</h4><div class="chart" data-c="ams"></div></div>
+      </div>
+      <p class="note">Mean and standard deviation over three seeds, with DINOv3 for land cover and height and MINIMA-RoMa for registration. Land cover: share of the OEM-SAR training images. Height: share of the SN6 training tiles, so Amsterdam is always the other city. Registration: number of real training scenes; with one scene, the mean of four runs on different scenes. Lower is better for height, higher for the other two.</p>
+      <div id="lim-table"></div>
+    </div>
+  </div>
+</section>
+<section class="sec night data" id="data">
+  <div class="edge" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 100 L100 0 V101 H0Z"/><line x1="0" y1="100" x2="100" y2="0"/></svg></div>
+  <div class="wrap">
+    <div class="head">
+      <h2>One grid for every layer of a world</h2>
+      <p class="lead muted">Land cover and height stay at their map positions. Layers derived from the radar keep the displacement that radar imaging gives them. Follow one surface point through all of them.</p>
+    </div>
+    <div class="stack" id="stack">
+      <div class="st-pic" id="st-pic" tabindex="0" role="application" aria-label="Layers of one world. Arrow keys move the surface point.">
+        <div class="ly"><img src="assets/stack/valid.webp" loading="lazy" alt="SAR image colored by validity: valid matches, layover and shadow" width="512" height="512"></div>
+        <div class="ly"><img src="assets/stack/dom.webp" loading="lazy" alt="Class with the strongest return in each SAR pixel" width="512" height="512"></div>
+        <div class="ly"><img src="assets/stack/sar.webp" loading="lazy" alt="SAR image" width="512" height="512"></div>
+        <div class="ly"><img src="assets/stack/height.webp" loading="lazy" alt="Height map" width="512" height="512"></div>
+        <div class="ly"><img src="assets/stack/land.webp" loading="lazy" alt="Land cover map" width="512" height="512"></div>
+        <div class="ly"><img src="assets/stack/inst.webp" loading="lazy" alt="Building instances in the optical view" width="512" height="512"></div>
+        <div class="ly"><img src="assets/stack/opt.webp" loading="lazy" alt="Optical image" width="512" height="512"></div>
+        <svg id="st-svg" aria-hidden="true"></svg>
+        <p class="st-say" id="st-say" aria-live="polite"></p>
+      </div>
+      <ul class="st-list" id="st-list">
+        <li class="grp">At map positions</li>
+        <li><button type="button" aria-pressed="false"><b>Optical image</b> <code>opt</code> <code>opt_procedural</code><span>rendered at another date and orthorectified, in two renderings of the same view</span></button></li>
+        <li><button type="button" aria-pressed="false"><b>Optical-view labels</b> <code>view_label</code> <code>view_inst</code> <code>view_height</code><span>what each optical pixel shows: class, object, building instance, height, facade</span></button></li>
+        <li><button type="button" aria-pressed="false"><b>Land cover map</b> <code>label_map</code><span>class of the top static surface at each map position, eight classes</span></button></li>
+        <li><button type="button" aria-pressed="false"><b>Height map</b> <code>height</code><span>height of the top static surface above the terrain, in meters</span></button></li>
+        <li class="grp">Where the radar images them</li>
+        <li><button type="button" aria-pressed="false"><b>SAR image</b> <code>sar</code><span>detected, look-averaged intensity, geocoded on a 30 m DEM or on a plane</span></button></li>
+        <li><button type="button" aria-pressed="false"><b>Radar-geometry class map</b> <code>label_sar_dom</code><span>class with the strongest expected return in each SAR pixel, or none above the noise floor</span></button></li>
+        <li><button type="button" aria-pressed="false"><b>Correspondences and masks</b> <code>flow_sar2opt</code> <code>valid_sar</code><span>positions in both directions, with <i class="nw"><i class="key" style="--k:#ffb021"></i>validity,</i> <i class="nw"><i class="key" style="--k:#ff693e"></i>layover,</i> <i class="nw"><i class="key" style="--k:#3e84d6"></i>shadow</i> and more</span></button></li>
+      </ul>
+    </div>
+    <p class="note" id="st-note"></p>
+
+    <div class="glance">
+      <h3>The worlds at a glance</h3>
+      <div class="scroll"><table role="table"><thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader"><span class="sr">Property</span></th><th scope="col" role="columnheader">Small worlds</th><th scope="col" role="columnheader">Large worlds</th></tr></thead><tbody role="rowgroup"><tr role="row"><th scope="row" role="rowheader">Worlds</th><td role="cell">11,847</td><td role="cell">198</td></tr><tr role="row"><th scope="row" role="rowheader">World size</th><td role="cell">154 m × 154 m</td><td role="cell">512 m × 512 m</td></tr><tr role="row"><th scope="row" role="rowheader">Image size</th><td role="cell"><span class="nw">307 × 307 px</span> at 0.5 m, or <span class="nw">512 × 512 px</span> at 0.3 m</td><td role="cell"><span class="nw">1024 × 1024 px</span> at 0.5 m, or <span class="nw">1707 × 1707 px</span> at 0.3 m</td></tr><tr role="row"><th scope="row" role="rowheader">Acquisition modes</th><td role="cell">Umbra spotlight 10,107, Capella spotlight 1,475, Capella stripmap 265</td><td role="cell">Umbra spotlight 141, Capella spotlight 46, Capella stripmap 11</td></tr><tr role="row"><th scope="row" role="rowheader">Polarization (one per image)</th><td role="cell">VV 10,152, HH 1,695</td><td role="cell">VV 145, HH 53</td></tr><tr role="row"><th scope="row" role="rowheader">Incidence angle</th><td role="cell"><span class="nw">6–70°</span><br>(5th–95th percentile: <span class="nw">22–51°</span>)</td><td role="cell"><span class="nw">15–64°</span><br>(5th–95th percentile: <span class="nw">20–54°</span>)</td></tr><tr role="row"><th scope="row" role="rowheader">Ground resolution</th><td role="cell"><span class="nw">0.15–4.05 m</span><br>(5th–95th percentile: <span class="nw">0.25–1.20 m</span>)</td><td role="cell"><span class="nw">0.15–2.50 m</span><br>(5th–95th percentile: <span class="nw">0.30–1.41 m</span>)</td></tr><tr role="row"><th scope="row" role="rowheader">SAR geocoding</th><td role="cell">30 m DEM 8,171; plane 3,676</td><td role="cell">30 m DEM 131; plane 67</td></tr><tr role="row"><th scope="row" role="rowheader">With buildings</th><td role="cell">9,746</td><td role="cell">195</td></tr><tr role="row"><th scope="row" role="rowheader">Intended for</th><td role="cell">land cover mapping, height estimation</td><td role="cell">SAR–optical registration</td></tr></tbody></table></div>
+      <p class="note">Images are detected intensities. Worlds are synthetic and procedural and do not depict real places; only the digital twins model real places. In the paper, land cover and height models train on 9,251 small worlds and registration models on 191 large ones; 107 further small worlds monitor training. These lists come with the dataset.</p>
+    </div>
+
+    <div class="get" id="download">
+      <div class="head">
+        <h2>Take the part you need</h2>
+        <p class="lead muted">82 GB in 85 tar shards. Every block below is one shard of about 1 GB, in WebDataset layout.</p>
+      </div>
+      <div class="seg" role="group" aria-label="Preselect" id="get-pre"><button type="button" data-v="reg" aria-pressed="true">Registration</button><button type="button" data-v="dense" aria-pressed="false">Land cover and height</button><button type="button" data-v="levels" aria-pressed="false">Simulation levels</button><button type="button" data-v="twins" aria-pressed="false">Digital twins</button><button type="button" data-v="all" aria-pressed="false">Everything</button></div>
+      <div class="get-rows" id="get-rows"></div>
+      <div class="get-out">
+        <p class="get-sum"><output id="get-total"></output><span id="get-what"></span></p>
+        <div class="term"><pre id="get-cmd" tabindex="0" aria-label="Download command"></pre><button type="button" class="btn" id="get-copy">Copy</button></div>
+        <p class="get-links"><a class="btn main" href="https://huggingface.co/datasets/JTRNEO/SynSAR">Dataset on Hugging Face</a><a class="btn" href="https://github.com/JTRNEO/SynSAR">Loader on GitHub</a></p>
+        
+      </div>
+    </div>
+
+    <div class="read" id="read">
+      <div>
+        <h3>Read it in a few lines</h3>
+        <p class="body muted">The reader needs numpy only. It finds a world by its id through the byte index, so one world can be read without unpacking its shard.</p>
+        <div class="term small"><pre tabindex="0" aria-label="Install command">pip install git+https://github.com/JTRNEO/SynSAR</pre><button type="button" class="btn" data-copy>Copy</button></div>
+        <dl class="lic">
+          <div><dt>Dataset</dt><dd>CC BY-NC 4.0</dd></div>
+          <div><dt>Loader</dt><dd>MIT</dd></div>
+        </dl>
+      </div>
+      <div class="tabs" id="code">
+        <div class="tabbar" role="tablist" aria-label="Examples"><button type="button" role="tab" id="t-one" aria-controls="p-one" aria-selected="true">One world</button><button type="button" role="tab" id="t-matches" aria-controls="p-matches" aria-selected="false" tabindex="-1">Matches</button><button type="button" role="tab" id="t-torch" aria-controls="p-torch" aria-selected="false" tabindex="-1">PyTorch</button><button type="button" role="tab" id="t-levels" aria-controls="p-levels" aria-selected="false" tabindex="-1">Levels and twins</button><button type="button" role="tab" id="t-plain" aria-controls="p-plain" aria-selected="false" tabindex="-1">Without the loader</button></div>
+        <div class="term" id="p-one" role="tabpanel" aria-labelledby="t-one"><pre tabindex="0"><i class="k">import</i> synsar_data <i class="k">as</i> sd
+
+world = sd.load(<i class="s">"SynSAR"</i>, <i class="s">"large_001"</i>)
+
+sar = world[<i class="s">"sar"</i>]                       <i class="c"># float32 intensity, linear</i>
+opt = world[<i class="s">"opt"</i>]                       <i class="c"># uint8 RGB</i>
+labels = world[<i class="s">"label_map"</i>]              <i class="c"># classes 1 to 8</i>
+height = world[<i class="s">"height"</i>]                 <i class="c"># meters above the terrain</i>
+world.meta[<i class="s">"sar"</i>]                        <i class="c"># mode, polarization, incidence angle, ...</i>
+
+x = sd.amplitude(sar)                    <i class="c"># amplitude with median 1</i>
+gray = sd.sar_display(sar)               <i class="c"># uint8 image for display</i>
+
+<i class="c"># or one world straight from Hugging Face, without downloading a shard</i>
+world = sd.load_remote(<i class="s">"JTRNEO/SynSAR"</i>, <i class="s">"small_00001"</i>)</pre><button type="button" class="btn" data-copy>Copy</button></div>
+        <div class="term" id="p-matches" role="tabpanel" aria-labelledby="t-matches" hidden><pre tabindex="0"><i class="k">import</i> synsar_data <i class="k">as</i> sd
+
+world = sd.load(<i class="s">"SynSAR"</i>, <i class="s">"large_001"</i>)
+
+<i class="c"># flow_sar2opt[r, c] = (x, y): where the optical image shows the surface of SAR pixel (r, c)</i>
+flow, valid = world[<i class="s">"flow_sar2opt"</i>], world[<i class="s">"valid_sar"</i>]
+
+<i class="c"># matched points on near-ground surfaces</i>
+points_sar, points_opt = sd.sample_matches(world, 500)
+
+<i class="c"># the optical image resampled to the SAR pixels</i>
+optical_at_sar = sd.resample(world[<i class="s">"opt"</i>], flow, valid)
+
+<i class="c"># the same window of both images, flow in crop coordinates</i>
+pair = sd.crop_pair(world, top=256, left=256, size=512)</pre><button type="button" class="btn" data-copy>Copy</button></div>
+        <div class="term" id="p-torch" role="tabpanel" aria-labelledby="t-torch" hidden><pre tabindex="0"><i class="k">import</i> synsar_data <i class="k">as</i> sd
+<i class="k">from</i> torch.utils.data <i class="k">import</i> DataLoader
+<i class="k">from</i> synsar_data.torch_data <i class="k">import</i> RandomCrop, WorldDataset
+
+ids = sd.read_split(<i class="s">"SynSAR"</i>, <i class="s">"training_small"</i>)          <i class="c"># the small training worlds of the paper</i>
+data = WorldDataset(<i class="s">"SynSAR"</i>, <i class="s">"small"</i>, ids,
+                    arrays=(<i class="s">"sar"</i>, <i class="s">"label_map"</i>, <i class="s">"height"</i>), transform=RandomCrop(256))
+loader = DataLoader(data, batch_size=8, shuffle=True)</pre><button type="button" class="btn" data-copy>Copy</button></div>
+        <div class="term" id="p-levels" role="tabpanel" aria-labelledby="t-levels" hidden><pre tabindex="0"><i class="k">import</i> synsar_data <i class="k">as</i> sd
+
+<i class="c"># the lower simulation levels of a training world: L0, L1, GS, Ld, L2, L3</i>
+levels = sd.load(<i class="s">"SynSAR"</i>, <i class="s">"small_11847"</i>, <i class="s">"levels_small"</i>)
+distributed = levels[<i class="s">"Ld"</i>]                       <i class="c"># distributed scattering only</i>
+
+<i class="c"># the seventh level, L4, is the SAR image of the world itself</i>
+full = sd.load(<i class="s">"SynSAR"</i>, <i class="s">"small_11847"</i>)[<i class="s">"sar"</i>]
+
+<i class="c"># a digital twin under one of its two acquisitions</i>
+twin = sd.load(<i class="s">"SynSAR"</i>, <i class="s">"twin_14_A"</i>)
+twin[<i class="s">"sar"</i>], twin[<i class="s">"mask_layover"</i>], twin[<i class="s">"mask_shadow"</i>]</pre><button type="button" class="btn" data-copy>Copy</button></div>
+        <div class="term" id="p-plain" role="tabpanel" aria-labelledby="t-plain" hidden><pre tabindex="0"><i class="k">import</i> io, json, tarfile
+<i class="k">import</i> numpy <i class="k">as</i> np
+
+<i class="k">with</i> tarfile.open(<i class="s">"SynSAR/large/large-000000.tar"</i>) <i class="k">as</i> tar:
+    sample = {}
+    <i class="k">for</i> member <i class="k">in</i> tar:
+        world_id, ext = member.name.rsplit(<i class="s">"."</i>, 1)
+        <i class="k">if</i> sample <i class="k">and</i> sample[<i class="s">"id"</i>] != world_id:
+            <i class="k">break</i>                                   <i class="c"># first world only</i>
+        sample[<i class="s">"id"</i>] = world_id
+        sample[ext] = tar.extractfile(member).read()
+
+arrays = np.load(io.BytesIO(sample[<i class="s">"npz"</i>]))
+meta = json.loads(sample[<i class="s">"json"</i>])
+sar, opt, labels, height = arrays[<i class="s">"sar"</i>], arrays[<i class="s">"opt"</i>], arrays[<i class="s">"label_map"</i>], arrays[<i class="s">"height"</i>]</pre><button type="button" class="btn" data-copy>Copy</button></div>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="sec day cite" id="cite">
+  <div class="edge" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 100 L100 0 V101 H0Z"/><line x1="0" y1="100" x2="100" y2="0"/></svg></div>
+  <div class="wrap">
+    <div class="cite-top">
+      <div>
+        <h2>Read the paper, cite the work</h2>
+        <p class="lead muted">The preprint describes the method, the validation and all experiments, with a supplement.</p>
+        <p class="cite-links"><a class="btn main" href="https://arxiv.org/abs/2611.40899">Paper on arXiv</a><a class="btn" href="https://huggingface.co/datasets/JTRNEO/SynSAR">Dataset</a><a class="btn" href="https://github.com/JTRNEO/SynSAR">GitHub</a></p>
+      </div>
+      <div class="term light"><pre id="bib" tabindex="0" aria-label="BibTeX entry">@article{song2026synsar,
+  title   = {SynSAR: A Scene-Scale Physics-Based SAR Simulator
+             and Dataset for Remote Sensing},
+  author  = {Song, Jian and Chen, Hongruixuan and Zheng, Hao and
+             Dai, Pengyu and Ou, Yafei and Chen, Yuzeng and
+             Yang, Songxiao and Wang, Junjue and Xia, Junshi and
+             Natsuaki, Ryo and Yokoya, Naoto},
+  journal = {arXiv preprint arXiv:2611.40899},
+  year    = {2026}
+}</pre><button type="button" class="btn" data-copy>Copy</button></div>
+    </div>
+    <h3 class="figs-h">Figures of the paper</h3>
+    <ul class="figs">
+      <li><button type="button" class="paperfig" data-fig="figs/overview.webp" data-alt="Overview of SynSAR" data-cap="SynSAR at a glance. A procedural 3D world (left) is rendered into a physics-based SAR image over the outlined region (center; VV, 34° incidence, 0.35 m resolution). The same world provides a paired optical image from another date, land cover labels, height, and dense SAR–optical correspondences with validity filtering (right). Bottom: additional 3D worlds and their simulated SAR observations under different acquisition settings. Figure 1 of the paper."><img src="assets/figs/overview.webp" loading="lazy" width="2200" height="1014" alt="Overview: from a 3D world through the simulator to the SAR image and its supervision"></button><p>Overview</p></li>
+      <li><button type="button" class="paperfig" data-fig="figs/levels.webp" data-alt="Task-dependent effects of SAR imaging mechanisms" data-cap="Task-dependent effects of SAR imaging mechanisms. Top: one scene at each level. Bottom: real-world transfer; shading: gain over L0 in units of 1 mIoU, 5% of L0 building MAE, or 3 points of registration success. For registration, L0→L1 also changes correspondence supervision. Figure 5 of the paper."><img src="assets/figs/levels.webp" loading="lazy" width="2400" height="802" alt="Seven simulation levels of one scene above the transfer results of each level"></button><p>Imaging mechanisms</p></li>
+      <li><button type="button" class="paperfig" data-fig="figs/limited.webp" data-alt="SynSAR with increasing real supervision" data-cap="SynSAR with increasing real supervision. (a) Land cover mIoU on OEM-SAR. (b) Building MAE reduction relative to real-only training on SN6 and cross-city AMS (positive is better). (c) Registration on six evaluation scenes (one scene: mean of four runs, each on a different scene). Dashed lines indicate SynSAR-only performance. Markers are offset horizontally for visibility. Figure 4 of the paper."><img src="assets/figs/limited.webp" loading="lazy" width="2200" height="643" alt="Three charts of accuracy against the amount of real supervision"></button><p>Limited real supervision</p></li>
+      <li><button type="button" class="paperfig" data-fig="figs/validation.webp" data-alt="Validation of SynSAR against analytic references" data-cap="Physical and statistical validation of SynSAR. (a) Layover and shadow extent errors against analytic predictions across 14 acquisition configurations (median absolute error: 0.05 m). (b) Peak radar cross section errors of canonical reflectors and dihedral HH–VV phase difference. (c) Simulated point responses and speckle distributions compared with theory and with point targets in real SAR images (Umbra, uniform window). Figure 3 of the paper."><img src="assets/figs/validation.webp" loading="lazy" width="1968" height="2174" alt="Validation plots"></button><p>Validation</p></li>
+    </ul>
+  </div>
+</section>
+</main>
+<footer class="foot night" id="foot">
+  <div class="edge" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 100 L100 0 V101 H0Z"/><line x1="0" y1="100" x2="100" y2="0"/></svg></div>
+  <div class="mark" id="mark" aria-hidden="true"><div class="s"></div><div class="o"></div><i class="beam"></i></div>
+  <div class="wrap foot-in">
+    <p class="note">The letters are filled with the worlds of the dataset: SAR images behind the wavefront, optical images ahead of it. The 3D views on this page are illustrations, not files of the dataset.</p>
+    <p class="note">Dataset: CC BY-NC 4.0. Loader: MIT. Observed SAR images: Umbra Open Data Program (CC BY 4.0). Orthophotos: Beeldmateriaal.nl (CC BY 4.0). Buildings of the twins: © 3DBAG by tudelft3d and 3DGI (CC BY 4.0). Trees: AHN4 (CC0 1.0). Land cover of the twins: BGT, from the PDOK service, which states CC0 1.0.</p>
+    <nav aria-label="Links"><a href="https://arxiv.org/abs/2611.40899">Paper</a><a href="https://huggingface.co/datasets/JTRNEO/SynSAR">Dataset</a><a href="https://github.com/JTRNEO/SynSAR">GitHub</a><a href="#top">Back to top</a></nav>
+  </div>
+</footer>
+<dialog id="box" aria-label="Figure"><form method="dialog"><button aria-label="Close">×</button></form><button type="button" class="pane" id="box-pane" aria-label="Enlarge the figure"><img id="box-im" alt=""></button><p id="box-cap"></p></dialog>
+<script src="assets/site.js"></script>
+</body>
+</html>
