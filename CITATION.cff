@@ -1,0 +1,34 @@
+cff-version: 1.2.0
+message: "If you use SynSAR, please cite the paper."
+title: "SynSAR: A Scene-Scale Physics-Based SAR Simulator and Dataset for Remote Sensing"
+type: dataset
+authors:
+  - {family-names: Song, given-names: Jian}
+  - {family-names: Chen, given-names: Hongruixuan}
+  - {family-names: Zheng, given-names: Hao}
+  - {family-names: Dai, given-names: Pengyu}
+  - {family-names: Ou, given-names: Yafei}
+  - {family-names: Chen, given-names: Yuzeng}
+  - {family-names: Yang, given-names: Songxiao}
+  - {family-names: Wang, given-names: Junjue}
+  - {family-names: Xia, given-names: Junshi}
+  - {family-names: Natsuaki, given-names: Ryo}
+  - {family-names: Yokoya, given-names: Naoto}
+preferred-citation:
+  type: article
+  title: "SynSAR: A Scene-Scale Physics-Based SAR Simulator and Dataset for Remote Sensing"
+  authors:
+    - {family-names: Song, given-names: Jian}
+    - {family-names: Chen, given-names: Hongruixuan}
+    - {family-names: Zheng, given-names: Hao}
+    - {family-names: Dai, given-names: Pengyu}
+    - {family-names: Ou, given-names: Yafei}
+    - {family-names: Chen, given-names: Yuzeng}
+    - {family-names: Yang, given-names: Songxiao}
+    - {family-names: Wang, given-names: Junjue}
+    - {family-names: Xia, given-names: Junshi}
+    - {family-names: Natsuaki, given-names: Ryo}
+    - {family-names: Yokoya, given-names: Naoto}
+  journal: "arXiv preprint arXiv:2611.40899"
+  year: 2026
+  url: "https://arxiv.org/abs/2611.40899"
