@@ -13,6 +13,7 @@ S.fmt = (x, d = 0) => (x < 0 ? "\u2212" : "") + Math.abs(x).toLocaleString("en-U
 S.signed = (x, d = 0) => (x >= 0 ? "+" : "\u2212") + Math.abs(x).toFixed(d);
 S.reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 S.touch = () => window.matchMedia("(pointer: coarse)").matches;
+S.narrow = (w) => window.matchMedia(`(max-width:${w}px)`).matches;
 S.el = (tag, attrs = {}, ...kids) => {
 const svg = ["svg", "g", "path", "line", "circle", "rect", "text", "polyline", "polygon", "ellipse", "defs", "clipPath", "marker", "tspan", "title", "linearGradient", "stop"].includes(tag);
 const e = svg ? document.createElementNS("http://www.w3.org/2000/svg", tag) : document.createElement(tag);
@@ -74,7 +75,11 @@ id = 0;
 const gap = Math.max(0.001, (t - last) / 1000), dt = Math.min(gap, 0.4, Math.max(0.05, usual * 1.5));
 usual += (Math.min(gap, 0.4) - usual) * 0.3;
 last = t;
-for (const f of Array.from(set)) if (f(t / 1000, dt) === false) set.delete(f);
+for (const f of Array.from(set)) {
+let go = false;
+try { go = f(t / 1000, dt); } catch (e) { setTimeout(() => { throw e; }); }
+if (go === false) set.delete(f);
+}
 if (set.size) id = requestAnimationFrame(tick);
 };
 return {
@@ -92,18 +97,44 @@ S.onscreen = (el, f, margin = "80px") => {
 const io = new IntersectionObserver((es) => f(es[es.length - 1].isIntersecting), { rootMargin: margin });
 io.observe(el);
 };
-S.gl = {
-supported: (() => { try { return !!document.createElement("canvas").getContext("webgl2"); } catch (e) { return false; } })(),
-again() {
-try {
-const t = Date.now();
-if (t - (+sessionStorage.getItem("synsar-again") || 0) < 6e5) return;
-sessionStorage.setItem("synsar-again", t); location.reload();
-} catch (e) {  }
+S.lost = (() => {
+const get = (k) => { try { return sessionStorage.getItem(k); } catch (e) { return (history.state || {})[k]; } };
+const put = (k, v) => { try { sessionStorage.setItem(k, v); } catch (e) { history.replaceState({ ...history.state, [k]: v }, ""); } };
+let timer = 0, counts = false, leaving = false, shown = -1e9;
+document.addEventListener("visibilitychange", () => { if (!document.hidden) shown = performance.now(); });
+const again = () => {
+clearTimeout(timer); if (leaving) return;
+if (document.hidden) { timer = setTimeout(again, 1000); return; }
+leaving = true;
+if (counts) {
+const now = Date.now(), e = S.$$("main > section[id]").filter((q) => q.getBoundingClientRect().top < 100).pop() || S.$("#top");
+if (now - (+get("synsar-again") || 0) < 6e5) { put("synsar-place", e.id + " " + Math.round(e.getBoundingClientRect().top)); history.scrollRestoration = "manual"; }
+put("synsar-again", now);
+}
+location.reload();
+};
+return {
+still: !!get("synsar-place"),
+watch(canvas) {
+canvas.addEventListener("webglcontextlost", (e) => {
+e.preventDefault(); canvas.style.visibility = "hidden";
+if (!document.hidden && performance.now() - shown > 3000) counts = true;
+clearTimeout(timer); timer = setTimeout(again, 5000);
+});
+canvas.addEventListener("webglcontextrestored", again);
 },
+place(arrive) {
+const [id, y] = (get("synsar-place") || "").split(" "), e = id && document.getElementById(id); if (!e) return;
+put("synsar-place", "");
+const off = Math.max(+y, 100 - e.offsetHeight), go = () => { window.scrollTo({ top: e.getBoundingClientRect().top + window.scrollY - off, behavior: "instant" }); arrive(e, off); };
+go(); window.addEventListener("load", () => { go(); history.scrollRestoration = "auto"; }, { once: true });
+},
+};
+})();
+S.gl = {
+supported: !S.lost.still && (() => { try { return !!document.createElement("canvas").getContext("webgl2"); } catch (e) { return false; } })(),
 context(canvas, opt = {}) {
-canvas.addEventListener("webglcontextlost", (e) => e.preventDefault());
-canvas.addEventListener("webglcontextrestored", S.gl.again);
+S.lost.watch(canvas);
 return canvas.getContext("webgl2", Object.assign({ alpha: false, antialias: false, depth: false, stencil: false, powerPreference: "high-performance", preserveDrawingBuffer: false }, opt));
 },
 program(gl, vs, fs) {
@@ -123,7 +154,7 @@ while (x && performance.now() - t < 12000 && !gl.isContextLost() && !gl.getProgr
 if (P.u) return P;
 if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(P.parts.map((s) => gl.getShaderInfoLog(s)).join("") + gl.getProgramInfoLog(p));
 const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) || 0;
-for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); const nm = a.name.replace(/\[0\]$/, ""); u[nm] = gl.getUniformLocation(p, a.name); }
+for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); if (!a) break; const nm = a.name.replace(/\[0\]$/, ""); u[nm] = gl.getUniformLocation(p, a.name); }
 P.u = u;
 return P;
 },
@@ -134,9 +165,9 @@ gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
 gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, alpha);
 gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
 if (single) gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, im);
-else if (alpha) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, im);
-else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, gl.RGB, gl.UNSIGNED_BYTE, im);
+else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, im);
 gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+if (mip) gl.generateMipmap(gl.TEXTURE_2D);
 S.gl.filter(gl, linear, mip);
 return t;
 },
@@ -149,7 +180,6 @@ S.gl.filter(gl, linear, false);
 return t;
 },
 filter(gl, linear, mip) {
-if (mip) gl.generateMipmap(gl.TEXTURE_2D);
 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : linear ? gl.LINEAR : gl.NEAREST);
 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, linear ? gl.LINEAR : gl.NEAREST);
 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -245,7 +275,7 @@ return (v) => { for (const o of S.$$("button[data-v]", g)) o.setAttribute("aria-
 };
 S.copy = (text, button) => {
 const say = (t) => { if (!button) return; const o = button.dataset.t || (button.dataset.t = button.textContent); button.textContent = t; clearTimeout(button.tm); button.tm = setTimeout(() => (button.textContent = o), 1600); };
-const old = () => { const a = S.el("textarea", { style: "position:fixed;opacity:0" }); a.value = text; document.body.append(a); a.select(); let ok = false; try { ok = document.execCommand("copy"); } catch (e) { ok = false; } a.remove(); say(ok ? "Copied" : "Press Ctrl+C"); };
+const old = () => { const at = document.activeElement, a = S.el("textarea", { style: "position:fixed;opacity:0" }); a.value = text; document.body.append(a); a.select(); let ok = false; try { ok = document.execCommand("copy"); } catch (e) { ok = false; } a.remove(); if (at) at.focus({ preventScroll: true }); say(ok ? "Copied" : "Press Ctrl+C"); };
 if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(() => say("Copied"), old); else old();
 };
 S.data = {"wordmark":{"d":"M8 -235H193Q196 -176 240 -144Q285 -113 370 -113Q444 -113 484 -136Q523 -159 523 -203Q523 -238 506 -255Q488 -272 454 -280Q419 -288 342 -297Q231 -310 164 -334Q97 -357 62 -400Q27 -442 27 -512Q27 -584 67 -634Q107 -685 181 -712Q255 -738 358 -738Q453 -738 524 -712Q594 -686 634 -635Q674 -584 679 -512H500Q495 -566 456 -592Q417 -617 351 -617Q283 -617 246 -594Q210 -572 210 -533Q210 -502 226 -486Q242 -470 278 -462Q314 -453 389 -445Q506 -431 572 -408Q638 -386 672 -341Q706 -296 706 -217Q706 -146 666 -95Q626 -44 550 -18Q473 9 363 9Q245 9 166 -21Q88 -51 49 -106Q10 -161 8 -235ZM765 32H840Q887 32 911 20Q935 7 948 -21L964 -53V-32L711 -537H895L993 -306L1043 -193H1044L1091 -306L1184 -537H1362L1099 28Q1064 104 1008 136Q951 167 859 167H765ZM1397 -537H1563L1568 -434H1571Q1598 -486 1652 -516Q1706 -546 1774 -546Q1884 -546 1946 -488Q2007 -429 2007 -295V0H1836V-265Q1836 -341 1808 -379Q1779 -417 1715 -417Q1672 -417 1638 -398Q1605 -379 1587 -345Q1569 -311 1569 -267V0H1397ZM2050 -235H2235Q2238 -176 2282 -144Q2327 -113 2412 -113Q2486 -113 2526 -136Q2565 -159 2565 -203Q2565 -238 2548 -255Q2530 -272 2496 -280Q2461 -288 2384 -297Q2273 -310 2206 -334Q2139 -357 2104 -400Q2069 -442 2069 -512Q2069 -584 2109 -634Q2149 -685 2223 -712Q2297 -738 2400 -738Q2495 -738 2566 -712Q2636 -686 2676 -635Q2716 -584 2721 -512H2542Q2537 -566 2498 -592Q2459 -617 2393 -617Q2325 -617 2288 -594Q2252 -572 2252 -533Q2252 -502 2268 -486Q2284 -470 2320 -462Q2356 -453 2431 -445Q2548 -431 2614 -408Q2680 -386 2714 -341Q2748 -296 2748 -217Q2748 -146 2708 -95Q2668 -44 2592 -18Q2515 9 2405 9Q2287 9 2208 -21Q2130 -51 2091 -106Q2052 -161 2050 -235ZM3069 -729H3295L3620 0H3420L3217 -487L3179 -576H3177L3139 -486L2936 0H2742ZM3031 -281H3326L3374 -147H2981ZM3663 -729H4116Q4244 -729 4307 -675Q4370 -621 4370 -525Q4370 -456 4334 -408Q4297 -361 4230 -342V-341Q4292 -329 4322 -295Q4352 -261 4352 -201V-75Q4352 -51 4354 -34Q4355 -18 4361 0H4181Q4177 -14 4176 -33Q4174 -52 4174 -74V-168Q4174 -202 4164 -222Q4154 -243 4130 -252Q4106 -262 4064 -262H3827V-396H4059Q4130 -396 4160 -423Q4190 -450 4190 -499Q4190 -549 4156 -572Q4122 -594 4059 -594H3841V0H3663Z","box":[8,-738,4370,167],"upm":1000,"cap":-729,"advance":4390},"hero":{"id":"large_169","view":"large_169_b","extent":512.0,"n":1024,"map":1024,"spacing":0.5,"E":[0.8452303,-0.5344023],"inc":40.19885,"hmax":141.87,"block":[[-140.0,0.0,-23.73],[60.0,200.0,151.02]],"depth":[505.2767,726.4139,14],"cam":{"R":[0.939692557,0.219846323,-0.262002558,-0.342020065,0.604022801,-0.719846308,-3.6e-08,0.766044378,0.642787635],"C":[-198.61766,-335.79843,452.79343],"f":1.5277777777777777,"sx":0.029927430674433708,"sy":-0.02628203108906746,"W":1800,"H":1404},"zref":{"n":64,"cm":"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"},"flowStep":2,"sarDb":[-18.72,23.86],"sar":{"mode":"capella_spotlight","polarization":"HH","look_side":"right","incidence_deg":40.1989,"look_azimuth_deg":122.40982409735385,"squint_deg":-0.0687,"slant_range_m":758026.0,"ground_resolution_m":0.6,"azimuth_looks":9,"nesz_db":-17.61456578738337,"geocoding":"dem"},"optical":{"off_nadir_deg":0.0,"view_azimuth_deg":0.0,"sun_elevation_deg":26.277008650594873,"sun_azimuth_deg":228.67836988869536},"days":274,"share":[0.002389,0.057925,0.273547,0.218998,0.09232,0.05675,0.0,0.29807],"valid":0.2643,"layover":0.2947,"shadow":0.2935},"atlas":{"n":12045,"fields":["index.hi","index.lo","inc.hi","inc.lo","az.hi","az.lo","res.hi","res.lo","slant.hi","slant.lo","days.hi","days.lo","nadir.hi","nadir.lo","gx","gy","sheet","slot","looks","f1","f2","dom","share_bareland","share_rangeland","share_developed","share_road","share_tree","share_water","share_agriculture","share_building"],"side":110,"nx":160,"ny":76,"sheet":16,"small":11847},"sketch":{"large_169":{"label":"Towers","means":[-5.23,-8.53,-10.28,-7.92,-7.96,-12.04,null,-5.89],"noise":-15.06,"looks":9,"az":122.4,"inc":40.2,"extent":512.0,"hmax":141.87,"sarDb":[-18.72,23.86],"dir":"worlds/large_169/"},"small_03917":{"label":"Street blocks","means":[-5.6,-9.87,-14.46,-17.26,-10.04,null,null,-13.67],"noise":-22.66,"looks":3,"az":200.2,"inc":37.1,"extent":153.6,"hmax":18.7,"sarDb":[-29.6,10.37],"dir":"play/small_03917/"},"small_10009":{"label":"Sports ground","means":[-10.39,-10.53,-16.19,-17.96,-11.48,null,null,-12.89],"noise":-21.33,"looks":3,"az":59.8,"inc":37.2,"extent":153.6,"hmax":18.71,"sarDb":[-27.8,18.74],"dir":"play/small_10009/"}},"results":{"registration":[{"name":"MINIMA-RoMa","zero":51.7,"real":[65.5,1.4],"syn":[69.6,0.4],"gain":4.0,"wins":4},{"name":"MatchAnything-RoMa","zero":57.8,"real":[63.7,1.0],"syn":[68.7,0.2],"gain":5.0,"wins":5},{"name":"RoMa","zero":18.3,"real":[64.4,0.2],"syn":[67.9,1.1],"gain":3.5,"wins":4},{"name":"XoFTR","zero":9.5,"real":[18.7,2.2],"syn":[54.3,2.0],"gain":35.6,"wins":6},{"name":"SuperPoint+LightGlue","zero":11.9,"real":[21.2,1.3],"syn":[48.8,1.9],"gain":27.5,"wins":6}],"height":[{"name":"SynSAR","sn6":[7.73,0.21],"ams":[7.5,0.09]},{"name":"SynSAR + UDA","sn6":[7.51,0.15],"ams":[7.26,0.11]},{"name":"SN6","sn6":[6.66,0.02],"ams":[8.82,0.02]},{"name":"AMS","sn6":[8.47,0.11],"ams":[5.38,0.07]}],"landcover":[{"name":"SynSAR","dino":[23.4,0.2],"unet":[20.2,0.6]},{"name":"SynSAR + UDA","dino":[27.5,1.9],"unet":[26.9,1.3]},{"name":"BRIGHT","dino":[31.4,0.6],"unet":[24.0,0.7]},{"name":"OEM-SAR train","dino":[36.7,0.7],"unet":[33.8,0.6]},{"name":"OEM-SAR val","dino":[37.3,1.0],"unet":[33.7,0.3]}],"levels":[{"id":"L0","miou":[12.0,0.3],"sn6":[11.33,0.13],"ams":[10.93,0.08],"reg":[66.2,0.2]},{"id":"L1","miou":[17.5,0.6],"sn6":[10.64,0.09],"ams":[10.13,0.09],"reg":[68.9,0.5]},{"id":"GS","miou":[18.5,0.5],"sn6":[10.36,0.17],"ams":[9.84,0.11],"reg":[68.8,0.3]},{"id":"Ld","miou":[19.1,0.7],"sn6":[9.33,0.14],"ams":[9.32,0.12],"reg":[68.8,0.7]},{"id":"L2","miou":[21.0,0.4],"sn6":[8.26,0.05],"ams":[8.25,0.09],"reg":[68.8,0.3]},{"id":"L3","miou":[23.4,0.4],"sn6":[7.77,0.12],"ams":[7.49,0.1],"reg":[69.1,0.6]},{"id":"L4","miou":[23.4,0.2],"sn6":[7.73,0.21],"ams":[7.5,0.09],"reg":[69.6,0.4]}],"constant":{"sn6":9.3,"ams":9.09},"twinLevels":[{"id":"L0","A":0.02,"B":0.04},{"id":"L1","A":0.13,"B":0.14},{"id":"GS","A":0.13,"B":0.13},{"id":"Ld","A":0.2,"B":0.2},{"id":"L2","A":0.2,"B":0.2},{"id":"L3","A":0.34,"B":0.34},{"id":"L4","A":0.37,"B":0.37}],"limited":{"land":{"none":[23.4,0.2],"rows":[{"x":"1%","real":[16.8,0.7],"ft":[19.9,1.4],"mix":[23.6,0.8]},{"x":"5%","real":[30.1,0.4],"ft":[30.9,0.7],"mix":[32.6,0.5]},{"x":"25%","real":[34.9,0.2],"ft":[34.9,0.3],"mix":[34.7,0.5]},{"x":"100%","real":[36.7,0.7],"ft":[36.3,0.6],"mix":[36.5,0.2]}]},"sn6":{"none":[7.73,0.21],"rows":[{"x":"1%","real":[8.73,0.05],"ft":[7.78,0.09],"mix":[7.67,0.01]},{"x":"5%","real":[7.32,0.03],"ft":[6.92,0.05],"mix":[6.8,0.07]},{"x":"25%","real":[6.43,0.04],"ft":[6.32,0.01],"mix":[6.22,0.03]},{"x":"100%","real":[6.66,0.02],"ft":[6.43,0.06],"mix":[6.24,0.02]}]},"ams":{"none":[7.5,0.09],"rows":[{"x":"1%","real":[9.71,0.02],"ft":[8.45,0.09],"mix":[7.77,0.08]},{"x":"5%","real":[9.0,0.04],"ft":[8.12,0.01],"mix":[7.44,0.05]},{"x":"25%","real":[8.61,0.03],"ft":[8.14,0.04],"mix":[7.27,0.06]},{"x":"100%","real":[8.82,0.02],"ft":[8.26,0.08],"mix":[7.31,0.02]}]},"reg":{"none":[69.6,0.4],"rows":[{"x":"One scene","real":[55.4,11.7],"ft":[63.5,6.4],"mix":[68.4,3.4]},{"x":"Four scenes","real":[65.5,1.4],"ft":[67.5,0.5],"mix":[70.5,0.4]},{"x":"Eight scenes","real":[66.9,0.9],"ft":[69.9,1.0],"mix":[69.3,0.6]}]}},"translation":[-0.03,0.06],"realreal":-0.07},"levels":{"world":"large_169","db":[-18.7,16.4]},"stack":{"id":"small_00046","n":512,"spacing":0.3,"hmax":35.62,"inc":35.8251,"pol":"VV","res":0.25,"look":126.06539239211834,"nadir":0.0,"days":813,"valid":0.3625,"start":[397,268]},"card":{"glance":{"World size":["154 m \u00d7 154 m","512 m \u00d7 512 m"],"Worlds":["11,847","198"],"With buildings":["9,746","195"],"Image size":["307 \u00d7 307 px at 0.5 m, or 512 \u00d7 512 px at 0.3 m","1024 \u00d7 1024 px at 0.5 m, or 1707 \u00d7 1707 px at 0.3 m"],"SAR geocoding":["30 m DEM: 8,171; plane: 3,676","30 m DEM: 131; plane: 67"],"Acquisition modes":["Umbra spotlight: 10,107, Capella spotlight: 1,475, Capella stripmap: 265","Umbra spotlight: 141, Capella spotlight: 46, Capella stripmap: 11"],"Polarization (one per image)":["VV: 10,152, HH: 1,695","VV: 145, HH: 53"],"Incidence angle":["6\u201370\u00b0 (5th\u201395th percentile: 22\u201351\u00b0)","15\u201364\u00b0 (5th\u201395th percentile: 20\u201354\u00b0)"],"Ground resolution":["0.15\u20134.05 m (5th\u201395th percentile: 0.25\u20131.20 m)","0.15\u20132.50 m (5th\u201395th percentile: 0.30\u20131.41 m)"],"Intended for":["land cover mapping, height estimation","SAR\u2013optical registration"]},"folders":{"small":{"shards":33,"bytes":32504832000,"gb":32.5},"large":{"shards":6,"bytes":5304360960,"gb":5.3},"second_observations":{"shards":6,"bytes":5203732480,"gb":5.2},"levels/small":{"shards":32,"bytes":31780208640,"gb":31.8},"levels/large":{"shards":7,"bytes":6396692480,"gb":6.4},"twins":{"shards":1,"bytes":869468160,"gb":0.9}},"meta":6749934,"total":82066044654,"splits":{"training_small":9251,"monitor_small":107,"training_large":191},"second":1800,"shards":85},"repo":"JTRNEO/SynSAR","block":{"id":"twin_14","extent":256.0,"E":[0.9830703,0.1832287],"inc":46.10251,"hmax":23.35,"block":[[-65.74,-76.3,-5.25],[74.75,62.45,23.35]],"depth":[246.515,372.1028,14],"cam":{"R":[0.939692616,0.219846338,-0.262002558,-0.342020094,0.604022861,-0.719846249,-2.3e-08,0.766044378,0.642787695],"C":[-73.47157,-224.34633,204.02435],"f":1.5277777777777777,"sx":0.054405443370342255,"sy":-0.07484313100576401,"W":1800,"H":1404},"zref":{"n":1,"cm":"AAA="},"bbox":[108,192,1607,1234],"radar":{"A":{"E":[0.9830703,0.1832287],"inc":46.10251},"B":{"E":[-0.928948,-0.3702103],"inc":45.7752}}},"twinMean":{"m":[0.368518,0.365436],"s":[-0.121572,-0.130609]},"worlds":[{"id":"small_03510"},{"id":"small_06101"},{"id":"large_093"},{"id":"small_08510"},{"id":"large_172"},{"id":"small_01107"},{"id":"large_169"},{"id":"small_04212"},{"id":"large_057"},{"id":"small_11357"},{"id":"small_01844"},{"id":"large_183"},{"id":"small_02679"},{"id":"small_09319"}]};
@@ -456,11 +486,11 @@ vec2 q=imaged(p);vec3 w=mix(p,vec3(q,refz(q)),a);
 vec3 pc=(w-uC)*uR;
 vec2 fr=vec2(uWH.x*(.5-uCam.y)+uCam.x*uWH.x*(pc.x/-pc.z)-.5,uWH.y*.5-(uCam.x*uWH.x*(pc.y/-pc.z)-uCam.z*uWH.x)-.5);
 vec2 s=(fr-uCen)/uPx+uRes*.5;
-gl_Position=vec4(s.x/uRes.x*2.-1.,1.-s.y/uRes.y*2.,0.,1.);gl_PointSize=uSize;
+gl_Position=vec4(s.x/uRes.x*2.-1.,1.-s.y/uRes.y*2.,0.,1.);gl_PointSize=max(1.,uSize);
 vec4 v=texelFetch(tViewA,t,0);
 float g=min(1.,pow(texture(tMapB,(vec2(q.x,-q.y)+uHalf)/(2.*uHalf)).r,uGamma)*uGain);
 float mid=sin(a*3.14159);
-vC=vec4(mix(v.rgb/max(v.a,.01),vec3(.93,.97,1.)*g,smoothstep(.0,.7,a))+vec3(1.,.62,.1)*mid*.55,(1.-smoothstep(.93,1.,a)*.75)*smoothstep(0.,.03,a));
+vC=vec4(mix(v.rgb/max(v.a,.01),vec3(.93,.97,1.)*g,smoothstep(.0,.7,a))+vec3(1.,.62,.1)*mid*.55,(1.-smoothstep(.93,1.,a)*.75)*smoothstep(0.,.03,a)*min(1.,uSize*uSize));
 }`;
 const DOTS_FS = "in vec4 vC;out vec4 o;void main(){if(vC.a<.01)discard;o=vec4(vC.rgb*vC.a,vC.a);}";
 S.Stage = class {
@@ -489,7 +519,7 @@ tex[n] = S.gl.texture(gl, im, n === "geo" || n === "land" ? { linear: false } : 
 if (n !== "geo" && typeof files[n] === "string" && im.close) im.close();
 await S.gl.settled(gl);
 }
-if (late()) { for (const t of Object.values(tex)) gl.deleteTexture(t); return this; }
+if (late()) { for (const t of Object.values(tex)) gl.deleteTexture(t); return this.lost ? new Promise(() => {}) : this; }
 for (const k of Object.keys(this.tex)) gl.deleteTexture(this.tex[k]);
 this.tex = tex;
 this.meta = meta;
@@ -514,16 +544,13 @@ resize() {
 const r = this.c.getBoundingClientRect();
 let d = Math.min(window.devicePixelRatio || 1, this.opt.maxDpr);
 if (r.width * r.height * d * d > this.opt.maxPixels) d = Math.sqrt(this.opt.maxPixels / (r.width * r.height));
-this.cssW = r.width; this.cssH = r.height;
+if (this.cssW !== r.width || this.cssH !== r.height) { this.cssW = r.width; this.cssH = r.height; this.dirty = true; }
 const [w, h] = [r.width * d, r.height * d].map((v) => Math.max(2, Math.round(v)));
 if (this.c.width !== w || this.c.height !== h) { this.c.width = w; this.c.height = h; this.dirty = true; }
 }
-set(o) { Object.assign(this.s, o); this.dirty = true; return this; }
+set(o) { for (const k in o) { const a = this.s[k], b = o[k]; if (a !== b && !(a && b && a.length && String(a) === String(b))) { this.s[k] = b; this.dirty = true; } } return this; }
 frame(scale, x, y, cx = this.meta.cam.W / 2, cy = this.meta.cam.H / 2) {
-this.s.scale = scale;
-this.s.cx = cx + (this.cssW / 2 - x) / scale;
-this.s.cy = cy + (this.cssH / 2 - y) / scale;
-this.dirty = true;
+this.set({ scale, cx: cx + (this.cssW / 2 - x) / scale, cy: cy + (this.cssH / 2 - y) / scale });
 }
 common(p) {
 const gl = this.gl, u = p.u, m = this.meta, c = m.cam, s = this.s, [w, h] = this.pace.n;
@@ -579,7 +606,7 @@ gl.drawArrays(gl.TRIANGLES, 0, 3);
 if (s.dots > 0 && s.dots < 1.02) this.drawDots(s.dots);
 this.pace.close();
 }
-warm() { this.dots = this.dots || S.gl.program(this.gl, DOTS_VS, DOTS_FS); return S.gl.ready(this.gl, this.dots).then(() => { this.dirty = true; }); }
+warm() { this.dots = this.dots || S.gl.program(this.gl, DOTS_VS, DOTS_FS); return S.gl.ready(this.gl, this.dots).then(() => { if (this.s.dots > 0) this.dirty = true; }); }
 drawDots(t) {
 const gl = this.gl, c = this.meta.cam, s = this.s;
 if (!this.dots) this.warm().catch(() => {});
@@ -589,7 +616,7 @@ S.gl.bind(gl, 2, this.tex.view, u.tViewA); S.gl.bind(gl, 5, this.tex.sar, u.tMap
 gl.uniform1i(u.uStep, step); gl.uniform2i(u.uN, nx, ny); gl.uniform1f(u.uT, t);
 gl.uniform1f(u.uUp, this.meta.hmax); gl.uniform1f(u.uMin, 4);
 gl.uniform1f(u.uGamma, s.gamma); gl.uniform1f(u.uGain, s.gain);
-gl.uniform1f(u.uSize, Math.max(1, s.scale * (this.pace.n[0] / this.cssW) * step * 0.95));
+gl.uniform1f(u.uSize, s.scale * (this.pace.n[0] / this.cssW) * step * 0.95);
 gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 gl.drawArrays(gl.POINTS, 0, nx * ny);
 gl.disable(gl.BLEND);
@@ -655,16 +682,22 @@ const b = this.meta.block;
 for (let i = 0; i < 8; i++) v.push(this.range([b[i & 1][0], b[(i >> 1) & 1][1], b[(i >> 2) & 1][2]]));
 return [Math.min(...v) - 4, Math.max(...v) + 4];
 }
-sweep(layer, { dur = 1.9, bg = null, done = null } = {}) {
-const old = this.s.front > 5e3 ? this.s.B : this.s.A, oldBg = this.s.front > 5e3 ? this.s.bgB : this.s.bgA;
-if (this.sweeping) S.loop.remove(this.sweeping);
-this.set({ A: old, bgA: oldBg, B: layer, bgB: bg || this.s.bgB });
-const end = () => { this.sweeping = null; this.set({ front: 1e4 }); this.render(); if (done) done(); };
-if (S.reduced() || old === layer) { end(); return; }
-const [a, b] = this.span();
-let t = 0;
-this.sweeping = S.loop.add((_, dt) => { t += dt / dur; if (t >= 1) { end(); return false; } this.set({ front: S.lerp(a, b, t * 0.6 + S.ease(t) * 0.4) }); this.render(); });
+sweep(layer, opt = {}) {
+const { dur = 1.9, bg = null, half = null, done = null } = opt;
+if (this.sweeping) { this.next = layer === this.s.B && !done ? null : [layer, opt]; return; }
+this.set({ A: this.s.B, bgA: this.s.bgB, B: layer, bgB: bg || this.s.bgB });
+let t = 0, mid = half;
+const pass = () => { if (mid) { mid = null; half(); } };
+const end = () => {
+this.sweeping = null; this.set({ front: 1e4 }); this.render(); pass();
+const n = this.next; this.next = null; if (done) done();
+if (n && !this.sweeping) this.sweep(...n);
+};
+if (S.reduced() || this.s.A === layer) { end(); return; }
+const [a, b] = this.span(); this.s.front = a;
+this.sweeping = S.loop.add((_, dt) => { t += dt / (this.next ? Math.min(dur, 0.3) : dur); if (t >= 1) { end(); return false; } if (t > 0.52) pass(); this.set({ front: S.lerp(a, b, t * 0.6 + S.ease(t) * 0.4) }); this.render(); });
 }
+halt() { if (this.sweeping) S.loop.remove(this.sweeping); this.sweeping = this.next = null; }
 dispose() { const e = this.gl.getExtension("WEBGL_lose_context"); if (e) e.loseContext(); this.lost = true; }
 };
 S.mods.hero = async () => {
@@ -674,7 +707,7 @@ const wm = S.data.wordmark, meta = S.data.hero, base = "worlds/" + meta.id + "/"
 const REST = -55, NEAR = -345, FAR = 345, red = S.reduced(), DAY = [0.906, 0.922, 0.937], NIGHT = [0.031, 0.041, 0.055];
 let st;
 const layout = () => {
-const W = box.clientWidth, H = box.clientHeight, phone = W <= 760, l = {}, more = Math.max(0, H - window.innerHeight);
+const W = box.clientWidth, H = box.clientHeight, phone = S.narrow(760), l = { backed: false }, more = Math.max(0, H - window.innerHeight);
 l.W = W; l.H = H; l.phone = phone; l.more = more;
 const edge = S.clamp(W * 0.034, 20, 64);
 l.edge = edge;
@@ -695,12 +728,15 @@ else {
 l.scale = Math.max(W / 2330, H / 1452); l.x0 = W * 0.672; l.y0 = more + (H - more) * 0.592; l.x = edge + l.wmW * 0.685;
 const xr = S.clamp((edge + l.wmW - l.x) / l.scale, 148, 673), far = -268 - 0.236 * (xr - 148);
 l.y = Math.max(H * 0.592, l.wmTop + l.cap * 0.92 - far * l.scale);
+const over = edge + 417 - (l.x - 462 * l.scale), low = intro.offsetTop + intro.offsetHeight + 6 + 272 * l.scale;
+if (!phone && over > 0 && low > l.y) { if (over < W * 0.02) l.x += over; else if (low - l.y < H * 0.105) l.y = low; else l.backed = true; }
 }
+box.classList.toggle("backed", l.backed);
 return l;
 };
 let L = layout();
 const place = () => {
-box.style.setProperty("--gh", gate.offsetHeight + "px");
+box.style.setProperty("--gh", gate.offsetHeight + "px"); box.style.setProperty("--ih", intro.offsetHeight + "px");
 if (L.phone) { cta.style.top = ""; return; }
 cta.style.top = intro.offsetTop + intro.offsetHeight + 24 + "px";
 };
@@ -789,6 +825,7 @@ st.dirty = true; wake();
 size(); again = size;
 canvas.dataset.ready = "1"; setTimeout(() => early.remove(), 1200);
 let rz; new ResizeObserver(() => { cancelAnimationFrame(rz); rz = requestAnimationFrame(size); }).observe(box);
+canvas.addEventListener("webglcontextlost", () => { if (s.q > 0.3) box.style.background = "var(--night)"; else if (!early.isConnected) { early = S.word(L, " early"); canvas.before(early); } });
 window.addEventListener("scroll", wake, { passive: true });
 S.onscreen(hero, (v) => { on = v; if (v) wake(); });
 range.addEventListener("input", () => { s.intro = 1; s.aim = +range.value; s.hold = null; wake(); });
@@ -834,16 +871,16 @@ tag.style.transform = `translate(${tx}px,${ty}px)`;
 };
 const later = async () => {
 const [sar, fl] = await Promise.all([S.bitmap(base + "sar.webp"), S.raster(base + "flags.webp")]);
-const n = S.wide(sar), a = S.pixels(sar), f = S.pixels(fl), nf = S.wide(fl), d = new Uint8Array(n * n * 3);
+const n = S.wide(sar), a = S.pixels(sar), f = S.pixels(fl), nf = S.wide(fl), d = new Uint8Array(n * n * 4).fill(255);
 await S.breath();
 for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
 const i = r * n + c, v = f[(Math.floor((r * nf) / n) * nf + Math.floor((c * nf) / n)) * 4];
-d[i * 3] = a[i * 4]; d[i * 3 + 1] = v & 4 && !(v & 8) ? 255 : 0; d[i * 3 + 2] = v & 8 ? 255 : 0;
+d[i * 4] = a[i * 4]; d[i * 4 + 1] = v & 4 && !(v & 8) ? 255 : 0; d[i * 4 + 2] = v & 8 ? 255 : 0;
 }
 await S.breath();
 const gl = st.gl;
-st.tex.valid = S.gl.data(gl, n, n, gl.RGB8, gl.RGB, gl.UNSIGNED_BYTE, d, true);
-shadow = true; st.dirty = true; wake();
+st.tex.valid = S.gl.data(gl, n, n, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, d, true);
+shadow = true; wake();
 await st.warm(); wake(); await S.breath();
 st.geoData = st.geoData || S.pixels(st.geoImage);
 };
@@ -854,7 +891,7 @@ if (at() > 0.3) go(); else { window.addEventListener("scroll", go, { once: true,
 S.mods.atlas = () => {
 const box = S.$("#sky");
 if (!S.gl.supported) {
-S.$("#atlas-note").textContent = "This browser offers no WebGL 2, so the worlds are shown as one still image: SAR on the left, optical on the right.";
+S.$("#atlas-note").textContent = "3D graphics (WebGL 2) are not available at the moment, so the worlds are shown as one still image: SAR on the left, optical on the right.";
 S.$("#worlds .tools").hidden = true;
 box.replaceChildren(...["sar", "opt"].map((n, i) => S.el("img", { src: S.url(`atlas/${n}.webp`), alt: (i ? "Optical" : "SAR") + " thumbnails of all worlds", loading: "lazy", style: `position:absolute;top:0;height:100%;width:50%;left:${i * 50}%;object-fit:cover` })));
 return;
@@ -862,10 +899,10 @@ return;
 S.near(box, () => S.atlas().catch(S.sorry(box)), "1200px");
 };
 const ATLAS_VS = `
-layout(location=0) in vec4 aA;layout(location=1) in vec4 aB;
+layout(location=0) in vec4 aA;layout(location=1) in vec4 aB;layout(location=2) in float aI;
 uniform float uT,uBase,uSide,uGap;uniform vec2 uRes;uniform vec3 uView;out vec2 vUv,vPx;
 void main(){
-float k=float(gl_VertexID>>2)-uBase;vec2 q=vec2(float(gl_VertexID&1),float((gl_VertexID>>1)&1));
+int i=int(aI+.5);float k=float(i>>2)-uBase;vec2 q=vec2(float(i&1),float((i>>1)&1));
 float t=clamp(uT*1.45-aA.w*.45,0.,1.);t=t*t*(3.-2.*t);
 vec3 a=mix(aA.xyz,aB.xyz,t);vec2 d=aB.xy-aA.xy;a.xy+=vec2(-d.y,d.x)*.16*sin(t*3.14159)*(aA.w-.5);
 vec2 p=(a.xy-uView.xy)*uView.z+uRes*.5+(q-.5)*a.z*uView.z*uGap;
@@ -901,6 +938,7 @@ const four = (a) => { const o = new Float32Array(N * 16); for (let i = 0; i < N 
 for (let k = 0; k < N; k++) corners.set([0, 1, 2, 2, 1, 3].map((c) => k * 4 + c), k * 6);
 gl.bindVertexArray(vao); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, corners, gl.STATIC_DRAW);
 [ba, bb].forEach((b, loc) => { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 4, gl.FLOAT, false, 0, 0); });
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, Float32Array.from({ length: N * 4 }, (_, i) => i), gl.STATIC_DRAW); gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 0, 0);
 const fill = () => { gl.bindBuffer(gl.ARRAY_BUFFER, ba); gl.bufferData(gl.ARRAY_BUFFER, four(A), gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ARRAY_BUFFER, bb); gl.bufferData(gl.ARRAY_BUFFER, four(B), gl.DYNAMIC_DRAW); };
 const worlds = (k, n) => gl.drawElements(gl.TRIANGLES, n * 6, gl.UNSIGNED_SHORT, k * 12);
 let W = 1, H = 1, dpr = 1, mode = "mosaic", labels = [], cell = 9, t = 1, hover = -1, sel = -1, on = true, dirty = true;
@@ -1158,7 +1196,7 @@ S.near(box, () => S.explore(ids[0]).catch(fail), "700px");
 };
 const exploreBoot = async (box) => {
 const cv = S.$("#ex-gl"), info = S.$("#ex-info"), say = S.$("#ex-say"), load = S.$("#ex-load"), metas = await S.json("worlds/worlds.json");
-const DAY = [0.906, 0.922, 0.937], NIGHT = [0.031, 0.041, 0.055], small = () => window.innerWidth <= 1020;
+const DAY = [0.906, 0.922, 0.937], NIGHT = [0.031, 0.041, 0.055], small = () => S.narrow(1020);
 const pic = { a: S.$("#ex-a"), b: S.$("#ex-b") };
 let st = null, cur = null, layer = "optical", second = "optical", token = 0, im = null, px = null, seenOnce = false, chosen = false;
 const setLayer = S.group("#ex-lay", (v) => { layer = v; chosen = true; apply(); });
@@ -1168,7 +1206,7 @@ if (S.gl.supported) st = new S.Stage(cv, { maxPixels: 2.6e6 });
 else { still = S.el("img", { class: "ex-still", alt: "Three-dimensional view of the selected world" }); cv.replaceWith(still); S.$("#ex-lay").hidden = true; }
 const sec = box.closest("section");
 const dark = (v) => { sec.classList.toggle("night", v); sec.classList.toggle("day", !v); S.theme(); };
-const apply = () => { if (!st || !cur) return; const n = layer === "sar"; st.sweep(layer, { bg: n ? NIGHT : DAY }); setTimeout(() => dark(layer === "sar"), S.reduced() ? 0 : 1000); };
+const apply = () => { if (!st || !cur) return; st.sweep(layer, { bg: layer === "sar" ? NIGHT : DAY, half: () => dark(layer === "sar") }); };
 const fit = () => {
 if (!st || !cur) return;
 st.resize();
@@ -1180,7 +1218,7 @@ st.frame(k, cx, cy, (x0 + x1) / 2, (y0 + y1) / 2);
 st.dirty = true; st.render();
 };
 new ResizeObserver(() => requestAnimationFrame(() => { fit(); if (st && cur && px) { if (now) hit(...now); else if (now === null) clear(); } })).observe(box);
-S.onscreen(box, (v) => { if (st) st.off = !v; if (v && st && cur) { st.dirty = true; st.render(); } });
+S.onscreen(box, (v) => { if (st) st.off = !v; if (v && st && cur) st.render(); });
 const draw = (cvs, src) => { cvs.width = src.naturalWidth || src.width; cvs.height = src.naturalHeight || src.height; cvs.getContext("2d").drawImage(src, 0, 0); };
 const ramp = (t) => { const c = [[244, 240, 231], [158, 191, 204], [54, 107, 143], [18, 48, 82]], k = t < 0.33 ? [0, t / 0.33] : t < 0.7 ? [1, (t - 0.33) / 0.37] : [2, (t - 0.7) / 0.3]; return c[k[0]].map((v, i) => S.lerp(v, c[k[0] + 1][i], k[1])); };
 const paintB = () => {
@@ -1294,6 +1332,7 @@ hit(st.imaged(a.p), a.p);
 });
 const show = async (id) => {
 const m = metas.find((w) => w.id === id); if (!m) return;
+if (m === cur && load.hidden) { clear(); return; }
 const my = ++token, b = `worlds/${id}/`;
 for (const e of S.$$("#ex-strip button")) e.setAttribute("aria-pressed", e.dataset.id === id);
 load.textContent = "Loading world"; load.hidden = false;
@@ -1309,6 +1348,7 @@ draw(S.$("canvas", pic.a), sar); paintB(); outline();
 const s = m.sar, md = { umbra_spotlight: "Umbra spotlight", capella_spotlight: "Capella spotlight", capella_stripmap: "Capella stripmap" }[s.mode];
 info.innerHTML = `<b>${id}</b><br>${m.extent > 200 ? Math.round(m.block[1][0] - m.block[0][0]) + " m cut-out of a 512 m world" : "154 m world"}<br>${md}, ${s.polarization}, ${s.look_side}-looking<br>incidence ${s.incidence_deg.toFixed(1)}°, resolution ${s.ground_resolution_m} m<br>valid matches: ${(m.valid * 100).toFixed(0)}% of SAR pixels`;
 if (st) {
+st.halt(); dark(layer === "sar");
 st.set({ wall: 0, sheet: 0, shadow: 0.55, amb: 0.13, gamma: 1.2, gain: 1.25, A: layer, B: layer, bgA: layer === "sar" ? NIGHT : DAY, bgB: layer === "sar" ? NIGHT : DAY, front: 1e4, trail: 0.9, line: 0.55 });
 fit();
 box.dataset.ready = id;
@@ -1332,18 +1372,20 @@ e.innerHTML = html; e.hidden = false; on = null; place(x, y);
 focus(html, mark) { api.show(html, 0, 0); on = mark; api.follow(); },
 follow() { if (!on) return api.hide(); const r = on.getBoundingClientRect(); place(r.left + r.width / 2, r.top); },
 leave(mark) { if (on === mark) api.hide(); },
+out() { if (!on) api.hide(); },
 hide() { if (e) e.hidden = true; on = null; },
 };
 return api;
 })();
 window.addEventListener("scroll", () => requestAnimationFrame(S.tip.follow), { passive: true });
 document.addEventListener("pointerdown", () => S.tip.hide(), true);
+S.keyed = (el) => S.keyed.now || el.matches(":focus-visible");
 S.hint = (el, html, label) => {
 el.setAttribute("tabindex", "0"); el.setAttribute("role", "img"); el.setAttribute("aria-label", label || html.replace(/<br>/g, ", ").replace(/<[^>]+>/g, ""));
 el.addEventListener("pointermove", (e) => S.tip.show(html, e.clientX, e.clientY));
 el.addEventListener("pointerdown", (e) => S.tip.show(html, e.clientX, e.clientY));
-el.addEventListener("pointerleave", (e) => { if (e.pointerType !== "touch") S.tip.hide(); });
-el.addEventListener("focus", () => { if (el.matches(":focus-visible")) S.tip.focus(html, el); });
+el.addEventListener("pointerleave", (e) => { if (e.pointerType !== "touch") S.tip.out(); });
+el.addEventListener("focus", () => { if (S.keyed(el)) S.tip.focus(html, el); });
 el.addEventListener("blur", () => S.tip.leave(el));
 return el;
 };
@@ -1355,7 +1397,7 @@ e.addEventListener("keydown", (ev) => {
 const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[ev.key]; if (!d) return;
 ev.preventDefault(); const n = k[S.clamp(i + d, 0, k.length - 1)];
 for (const o of k) o.setAttribute("tabindex", o === n ? "0" : "-1");
-n.focus();
+S.keyed.now = true; n.focus({ focusVisible: true }); S.keyed.now = false;
 });
 });
 return svg;
@@ -1438,7 +1480,7 @@ const hit = S.el("rect", { x: x(i) - w / 2, y: 0, width: w, height: H, fill: "tr
 S.hint(hit, `<b>${o.long ? o.long[i] : l}</b>` + o.series.map((s) => `<br>${k > 1 ? `<i class="k-${s.kind}"></i>${s.name}: ` : ""}${S.pm(s.v[i], d)}${o.unit}`).join(""));
 hit.addEventListener("pointerenter", () => { cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible"); });
 hit.addEventListener("pointerleave", () => cross.setAttribute("visibility", "hidden"));
-hit.addEventListener("focus", () => { cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", hit.matches(":focus-visible") ? "visible" : "hidden"); });
+hit.addEventListener("focus", () => { cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", S.keyed(hit) ? "visible" : "hidden"); });
 hit.addEventListener("blur", () => cross.setAttribute("visibility", "hidden"));
 if (o.pick) { hit.setAttribute("role", "button"); hit.addEventListener("click", () => o.pick(i)); hit.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); o.pick(i); } }); }
 svg.append(t, hit);
@@ -1470,14 +1512,14 @@ if (!dlg || !dlg.showModal) return;
 const full = (v) => { dlg.classList.toggle("full", v); pane.setAttribute("aria-label", v ? "Fit the figure to the window" : "Enlarge the figure"); };
 document.addEventListener("click", (e) => {
 const b = e.target.closest("[data-fig]"); if (!b) return;
-const t = S.$("img", b); full(false); dlg.classList.toggle("tall", t.getAttribute("width") / t.getAttribute("height") < 1.35);
-im.setAttribute("width", t.getAttribute("width")); im.setAttribute("height", t.getAttribute("height"));
+const t = S.$("img", b), [w, h] = ["width", "height"].map((k) => { const v = t.getAttribute(k); im.setAttribute(k, v); dlg.style.setProperty("--" + k[0], v); return v; });
+full(false); dlg.classList.toggle("tall", w / h < 1.35);
 im.removeAttribute("src"); im.src = S.url(b.dataset.fig); im.alt = b.dataset.alt || ""; cap.textContent = b.dataset.cap || ""; dlg.showModal(); dlg.scrollTo(0, 0);
 });
 pane.addEventListener("click", (e) => {
 const r = im.getBoundingClientRect(), key = !e.detail, fx = key ? 0.5 : S.clamp((e.clientX - r.left) / r.width), fy = key ? 0 : S.clamp((e.clientY - r.top) / r.height);
 full(!dlg.classList.contains("full"));
-const q = im.getBoundingClientRect(); if (!key) dlg.scrollBy(q.left + fx * q.width - e.clientX, q.top + fy * q.height - e.clientY);
+const q = im.getBoundingClientRect(); if (!key) dlg.scrollTo(dlg.scrollLeft + q.left + fx * q.width - e.clientX, dlg.scrollTop + q.top + fy * q.height - e.clientY);
 });
 dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
 };
@@ -1720,7 +1762,7 @@ L4: ["Full simulator", "Up to five bounces. This is the SAR image of the dataset
 const tabs = S.$("#lev-tabs"), say = S.$("#lev-what"), pic = S.$("#lev-pic"), a = S.$("#lev-a"), b = S.$("#lev-b"), beam = S.$("#lev-beam"), charts = [], NONE = "polygon(0 0,0 0,0 0)";
 const note = S.el("p", { class: "sorry", text: "This image could not be loaded.", hidden: true }), got = []; pic.append(note);
 const get = (i) => got[i] || (got[i] = S.image(`levels/${ids[i]}.webp`).catch((e) => { got[i] = null; throw e; }));
-let cur = -1, run = null, ready = false, own = false;
+let cur = -1, run = null, wave = null, calm = null, ready = false, own = false;
 const choose = (i) => { own = true; pick(i); };
 ids.forEach((id, i) => tabs.append(S.el("button", { type: "button", "aria-pressed": "false", onclick: () => choose(i), text: id })));
 tabs.addEventListener("keydown", (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return; e.preventDefault(); const j = S.clamp(cur + d, 0, ids.length - 1); choose(j); tabs.children[j].focus(); });
@@ -1731,21 +1773,25 @@ P.forEach((p, i) => { const q = P[(i + 1) % 4], u = f(p), v = f(q); if (u <= 0) 
 return out.length ? `polygon(${out.map((p) => `${(p[0] * 100).toFixed(2)}% ${(p[1] * 100).toFixed(2)}%`).join(",")})` : "polygon(0 0,0 0,0 0)";
 };
 const show = (i) => {
-const src = S.url(`levels/${ids[i]}.webp`), my = (run = {}), empty = () => { if (run === my) { delete pic.dataset.ready; beam.hidden = true; } };
+const src = S.url(`levels/${ids[i]}.webp`), my = (run = {}), empty = () => { if (run === my) { wave = null; delete pic.dataset.ready; beam.hidden = true; } };
 note.hidden = true;
 S.renew(get(i), empty).then((im) => (im.decode ? im.decode().catch(() => 0) : 0)).then(() => {
 if (run !== my) return;
-if (S.reduced() || !pic.dataset.ready) { a.src = src; b.style.clipPath = NONE; b.dataset.full = ""; beam.hidden = true; pic.dataset.ready = "1"; return; }
+if (S.reduced() || !pic.dataset.ready) { wave = null; a.src = src; b.style.clipPath = NONE; b.dataset.full = ""; beam.hidden = true; pic.dataset.ready = "1"; if (calm) calm(); return; }
+const go = () => {
+if (run !== my) return;
 if (b.dataset.full) { a.src = b.src; }
 b.dataset.full = ""; b.style.clipPath = NONE; b.src = src;
-const lo = Math.min(0, E[0]) + Math.min(0, E[1]), hi = Math.max(0, E[0]) + Math.max(0, E[1]); let t = 0; beam.hidden = false;
+const lo = Math.min(0, E[0]) + Math.min(0, E[1]), hi = Math.max(0, E[0]) + Math.max(0, E[1]), me = (wave = { next: null }); let t = 0; beam.hidden = false;
 S.loop.add((_, dt) => {
-if (run !== my) { if (!run) beam.hidden = true; return false; }
-t = Math.min(1, t + dt / 1.1); const v = S.lerp(lo, hi, t), w = pic.clientWidth;
+if (wave !== me) return false;
+t = Math.min(1, t + dt / (me.next ? 0.3 : 1.1)); const v = S.lerp(lo, hi, t), w = pic.clientWidth;
 b.style.clipPath = half(v);
 beam.style.transform = `translate(${(v * E[0] * w).toFixed(1)}px,${(v * E[1] * w).toFixed(1)}px) rotate(${ang}deg) translateX(-50%)`;
-if (t >= 1) { b.style.clipPath = "none"; b.dataset.full = "1"; beam.hidden = true; return false; }
+if (t >= 1) { b.style.clipPath = "none"; b.dataset.full = "1"; beam.hidden = true; wave = null; if (me.next) me.next(); else if (calm) calm(); return false; }
 });
+};
+if (wave) wave.next = go; else go();
 }, (e) => { console.error(e); empty(); if (run === my) note.hidden = false; });
 };
 const pick = (i) => {
@@ -1769,7 +1815,7 @@ if (S.reduced() || own) return;
 const io = new IntersectionObserver((es) => {
 if (!es.some((e) => e.isIntersecting)) return;
 io.disconnect(); let j = 0;
-const step = () => { if (own || j >= ids.length) return; pick(j++); setTimeout(step, 1700); };
+const step = () => { if (own || j >= ids.length) return; calm = () => { calm = null; setTimeout(step, 600); }; pick(j++); };
 setTimeout(step, 700);
 }, { threshold: 0.7 });
 io.observe(pic);
@@ -1793,7 +1839,7 @@ const words = () => { const [a, b] = text[s.lay](); return `<span><b>${a}</b>${b
 tell();
 const level = () => {
 say.style.minHeight = "";
-if (window.innerWidth > 760) return;
+if (!S.narrow(760)) return;
 const c = S.el("div", { class: "tb-say", "aria-hidden": "true", style: `position:absolute;visibility:hidden;min-height:0;width:${say.offsetWidth}px` }), lay = s.lay; let h = 0;
 say.after(c);
 for (const k in text) { s.lay = k; c.innerHTML = words(); h = Math.max(h, c.offsetHeight); }
@@ -1811,27 +1857,27 @@ const radar = () => { const r = m.radar[s.acq]; st.radar(r.E, r.inc); st.set({ v
 const name = () => (s.lay === "syn" || s.lay === "obs" ? s.lay + s.acq : s.lay);
 const fit = () => {
 st.resize();
-const [x0, y0, x1, y1] = m.bbox, W = st.cssW, H = st.cssH, small = W < 760, k = small ? (W * 1.02) / (x1 - x0) : Math.min((W * 0.6) / (x1 - x0), (H * 0.82) / (y1 - y0));
+const [x0, y0, x1, y1] = m.bbox, W = st.cssW, H = st.cssH, small = S.narrow(760), k = small ? (W * 1.02) / (x1 - x0) : Math.min((W * 0.6) / (x1 - x0), (H * 0.82) / (y1 - y0));
 st.frame(k, W * 0.5, small ? H * 0.5 : H * 0.46, (x0 + x1) / 2, (y0 + y1) / 2); st.render();
 };
 radar();
 st.set({ A: "prisms", B: "prisms", bgA: NIGHT, bgB: NIGHT, front: 1e4, wall: 1, sheet: 1, shadow: 0, amb: 0.1, gamma: 1.55, gain: 1.15, mapGain: 0.94, trail: 0.9, line: 0.5 });
 new ResizeObserver(() => requestAnimationFrame(fit)).observe(box); fit();
 box.dataset.ready = "1";
-S.onscreen(box, (v) => { st.off = !v; if (v) { st.dirty = true; st.render(); } });
-const press = S.group("#tb-lay", (v) => { stop(); go(v); }), go = (v) => { if (v === s.lay) return; s.lay = v; press(v); tell(); st.sweep(name(), { dur: 1.7, bg: NIGHT }); };
+S.onscreen(box, (v) => { st.off = !v; if (v) st.render(); });
+let seenBy = s.acq, calm = null;
+const bring = () => { if (seenBy === s.acq) st.sweep(name(), { dur: 1.7, bg: NIGHT, done: calm }); else st.sweep("twin", { dur: 0.6, bg: NIGHT, done: () => { seenBy = s.acq; radar(); bring(); } }); };
+const press = S.group("#tb-lay", (v) => { stop(); go(v); }), go = (v) => { if (v === s.lay) return; s.lay = v; press(v); tell(); bring(); };
 S.group("#tb-acq", (v) => {
 stop(); if (v === s.acq) return;
-s.acq = v; if (st.sweeping) { S.loop.remove(st.sweeping); st.sweeping = null; }
-st.set({ A: "twin", B: "twin", front: 1e4 }); radar();
-if (s.lay !== "obs" && s.lay !== "syn") { s.lay = "syn"; press("syn"); }
-tell(); st.sweep(name(), { dur: 1.7, bg: NIGHT });
+s.acq = v; if (s.lay !== "obs" && s.lay !== "syn") { s.lay = "syn"; press("syn"); }
+tell(); bring();
 });
-let auto = !S.reduced(); const stop = () => (auto = false);
+let auto = !S.reduced(); const stop = () => { auto = false; calm = null; };
 if (auto) {
 const io = new IntersectionObserver((es) => {
 if (!es.some((e) => e.isIntersecting)) return;
-io.disconnect(); const order = ["clay", "twin", "syn"]; const step = () => { if (!auto || !order.length) return; go(order.shift()); setTimeout(step, 3400); };
+io.disconnect(); const order = ["clay", "twin", "syn"]; const step = () => { if (!auto || !order.length) return; calm = () => setTimeout(step, 1700); go(order.shift()); };
 setTimeout(step, 1600);
 }, { threshold: 0.6 });
 io.observe(box);
@@ -1855,6 +1901,7 @@ const NAME = { photo: "Orthophoto", obsA: "Umbra, acquisition A", synA: "SynSAR,
 const start = !S.reduced() && map.clientWidth >= 540 ? "city" : "pairs";
 const s = { mode: start, prev: start, L: "obsA", R: "synA", acq: "A", t: 1, sel: 14, hover: 0, w: null };
 let W = 0, H = 0, d = 1, P = null, Q = null, anim = null;
+const line = new Map(), after = (k, f) => { line.delete(k); line.set(k, f); next(); }, next = () => { while (!anim && line.size) { const [k, f] = line.entries().next().value; line.delete(k); f(); } };
 const sheet = {}, lost = new Set(), want = (n) => { if (!(n in sheet)) { sheet[n] = null; S.bitmap(`twins/${n}.webp`).then((im) => { sheet[n] = im; cv.dataset.ready = "1"; paint(); }, (e) => { console.error(e); lost.add(n); }); } return sheet[n]; };
 const other = (a) => (a === "A" ? "B" : "A"), idx = (a) => (a === "A" ? 0 : 1);
 const rOf = (t, L, R) => { const o = L.startsWith("obs") ? L : R.startsWith("obs") ? R : null, y = L.startsWith("syn") ? L : R.startsWith("syn") ? R : null; if (!o || !y) return null; const a = o[3], b = y[3]; return (a === b ? t.m : t.s)[idx(a)]; };
@@ -1956,24 +2003,24 @@ d = ratio(Math.max(h0, W * 1.7)); P = layout(s.mode); H = P.H; place();
 if (anim) { S.loop.remove(anim); anim = null; }
 map.style.height = H + "px";
 if (animate && old && !S.reduced()) {
-Q = old; s.t = 0; size(Math.max(h0, H));
-anim = S.loop.add((_, dt) => { s.t = Math.min(1, s.t + dt / 1.25); paint(); if (s.t >= 1) { anim = null; Q = null; s.prev = s.mode; size(H); paint(); return false; } });
-} else { s.t = 1; Q = null; s.prev = s.mode; size(H); paint(); }
+Q = old; s.t = 0; size(Math.max(h0, H)); paint();
+anim = S.loop.add((_, dt) => { s.t = Math.min(1, s.t + dt / (line.size ? 0.3 : 1.25)); paint(); if (s.t >= 1) { anim = null; Q = null; s.prev = s.mode; size(H); paint(); next(); return false; } });
+} else { s.t = 1; Q = null; s.prev = s.mode; size(H); paint(); next(); }
 };
 new ResizeObserver(() => requestAnimationFrame(() => { const w = map.clientWidth; if (!w || w === W) return; W = w; if (!s.w) s.w = [0.56, 0.62]; relayout(false); links(); })).observe(map);
 let auto = 0, seen = null;
 const stay = () => { clearTimeout(auto); if (seen) seen.disconnect(); seen = null; };
 const change = (v) => { if (v === s.mode) return; s.prev = s.mode; s.mode = v; tools(); relayout(true); };
-const setMode = S.group("#tw-mode", (v) => { stay(); change(v); });
+const setMode = S.group("#tw-mode", (v) => { stay(); after("mode", () => change(v)); });
 setMode(start);
 const selL = S.$("#tw-L"), selR = S.$("#tw-R");
 for (const e of [selL, selR]) for (const [k, n] of Object.entries(NAME)) e.append(S.el("option", { value: k, text: n }));
 selL.value = s.L; selR.value = s.R;
 const tags = () => { S.$("#tw-tagL").textContent = NAME[s.L]; S.$("#tw-tagR").textContent = NAME[s.R]; };
-const swap = () => { stay(); for (const n of lost) delete sheet[n]; lost.clear(); s.L = selL.value; s.R = selR.value; tags(); want(s.L); want(s.R); if (s.mode === "pairs") { s.prev = "pairs"; relayout(true); } else paint(); };
+const swap = () => { stay(); after("images", exchange); }, exchange = () => { for (const n of lost) delete sheet[n]; lost.clear(); s.L = selL.value; s.R = selR.value; tags(); want(s.L); want(s.R); if (s.mode === "pairs") { s.prev = "pairs"; relayout(true); } else paint(); };
 selL.onchange = selR.onchange = swap;
 const tools = () => { const c = s.mode === "corr"; for (const q of S.$$(".tw-top .pick")) q.hidden = c; S.$("#tw-acq").hidden = !c; };
-S.group("#tw-acq", (v) => { if (v === s.acq) return; s.acq = v; s.prev = "corr"; relayout(true); });
+S.group("#tw-acq", (v) => after("acq", () => { if (v === s.acq) return; s.acq = v; s.prev = "corr"; relayout(true); }));
 tags();
 (() => {
 const day = (t) => new Date(t).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" }), svg = S.el("svg", { viewBox: "0 0 150 150" });
@@ -2010,6 +2057,7 @@ const dlg = S.$("#tw-dlg"), bigEl = S.$("#tw-big");
 let z = 1, gr = null;
 const zoom = (v) => { z = S.clamp(v, 1, 4); gr.style.setProperty("--z", z); };
 const big = () => {
+const at = bigEl.contains(document.activeElement) && document.activeElement.getAttribute("aria-label");
 const k = s.sel, t = T[k - 1], cap = { photo: "Orthophoto", obsA: "Umbra, acquisition A", synA: `SynSAR, geometry A: r\u00a0=\u00a0${S.fmt(t.m[0], 2)} with\u00a0A`, obsB: "Umbra, acquisition B", synB: `SynSAR, geometry B: r\u00a0=\u00a0${S.fmt(t.m[1], 2)} with\u00a0B` };
 const fig = (n, o) => S.el("figure", { style: `order:var(--o${o},0)` }, S.el("div", { class: "im" }, S.el("img", { src: S.url(`twins/${n}/${id(k)}.avif`), alt: `${cap[n]}, tile twin_${id(k)}`, width: 512, height: 512 })), S.el("figcaption", { text: cap[n] }));
 gr = S.el("div", { class: "gridb" }, fig("photo", 1), fig("obsA", 3), fig("synA", 4), S.el("div", { class: "facts3", style: "order:var(--o2,0)", html: `<p><b>Same geometry</b><br><i class="m">r</i> = ${S.fmt(t.m[0], 2)} for\u00a0A, ${S.fmt(t.m[1], 2)}\u00a0for\u00a0B</p><p><b>Opposite geometry</b><br><i class="m">r</i> = ${S.fmt(t.s[0], 2)} for\u00a0A, ${S.fmt(t.s[1], 2)}\u00a0for\u00a0B</p><p>Tile of 256 m. <span class="mouse">Point at an image to mark the place in all five; click to zoom. Keys: arrows for the next tile, + and − to zoom.</span><span class="finger">Touch an image to zoom in on that place in all five.</span></p>` }), fig("obsB", 5), fig("synB", 6));
@@ -2019,11 +2067,12 @@ gr.addEventListener("pointermove", aim); gr.addEventListener("pointerdown", aim)
 gr.addEventListener("pointerleave", () => gr.classList.remove("on"));
 gr.addEventListener("click", (e) => { if (e.target.closest(".im")) zoom(z === 4 ? 1 : z * 2); });
 bigEl.replaceChildren(S.el("h3", {}, S.el("button", { type: "button", "aria-label": "Previous tile", onclick: () => step(-1), text: "←" }), `twin_${id(k)}`, S.el("button", { type: "button", "aria-label": "Next tile", onclick: () => step(1), text: "→" })), gr);
+if (at) S.$$("button", bigEl).find((b) => b.getAttribute("aria-label") === at).focus({ preventScroll: true });
 };
 const open = () => { if (!dlg.showModal) return; z = 1; big(); dlg.showModal(); };
 S.$("#tw-open").onclick = open; for (const n of imgs) S.$("#tw-" + n).onclick = open;
 dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
-dlg.addEventListener("keydown", (e) => { if (e.key === "ArrowRight") step(1); if (e.key === "ArrowLeft") step(-1); if (e.key === "+" || e.key === "=") zoom(z * 2); if (e.key === "-") zoom(z / 2); });
+window.addEventListener("keydown", (e) => { if (!dlg.open) return; if (e.key === "ArrowRight") step(1); if (e.key === "ArrowLeft") step(-1); if (e.key === "+" || e.key === "=") zoom(z * 2); if (e.key === "-") zoom(z / 2); });
 const find = (x, y) => { for (const j of [1, 0]) for (let i = 0; i < 60; i++) { const [a, b, w] = P[i][j]; if (x >= a && x < a + w && y >= b && y < b + w) return [i + 1, j]; } return [0, 0]; };
 const xy = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }, dist = (x, y) => { const n = E(); return Math.abs((x - s.w[0] * W) * n[0] + (y - s.w[1] * W) * n[1]); };
 let down = null, drag = false, chosen = false;
@@ -2047,7 +2096,7 @@ if (!v) return; e.preventDefault(); stay();
 if (e.shiftKey && s.mode === "city") { s.w = [S.clamp(s.w[0] + v[0] * 0.04), S.clamp(s.w[1] + v[1] * 0.04, 0, H / W)]; paint(); return; }
 const o = P[s.sel - 1][0]; let best = 0, bd = 1e9;
 P.forEach((q, i) => { const dx = q[0][0] - o[0], dy = q[0][1] - o[1], a = dx * v[0] + dy * v[1], b = Math.abs(dx * v[1] - dy * v[0]); if (a > 1 && a + b * 3 < bd) { bd = a + b * 3; best = i + 1; } });
-if (best) { select(best); const y = cv.getBoundingClientRect().top + P[best - 1][0][1]; if (y < 80 || y > window.innerHeight - 120) window.scrollBy({ top: y - window.innerHeight / 2, behavior: S.reduced() ? "instant" : "smooth" }); }
+if (best) { select(best); const y = cv.getBoundingClientRect().top + P[best - 1][0][1]; if (y < 80 || y > window.innerHeight - 120) window.scrollTo({ top: window.scrollY + y - window.innerHeight / 2, behavior: S.reduced() ? "instant" : "smooth" }); }
 });
 tools();
 await Promise.all(["obsA", "synA"].map((n) => S.bitmap(`twins/${n}.webp`).then((im) => (sheet[n] = im))));
@@ -2094,7 +2143,7 @@ S.$("#st-note").textContent = `World ${M.id}: ${M.pol}, ${M.inc.toFixed(1)}° in
 const red = S.reduced();
 let g = {}, p = red ? 1 : 0, aim = p, open = -1, hot = -1, at = M.start.slice(), to = null, flow = null, attr = null, held = false, seen = false;
 const size = () => {
-const wide = window.innerWidth >= 960, W = pic.clientWidth, H = pic.clientHeight;
+const wide = !S.narrow(959), W = pic.clientWidth, H = pic.clientHeight;
 g = { wide, W, H, L: wide ? Math.min(392, W * 0.64) : Math.min(300, W * 0.66), k: 0.35, cx: W / 2, dz: wide ? 88 : 62, gap: wide ? 44 : 20 };
 const half = g.L * Math.SQRT1_2 * g.k, tall = (N - 1) * g.dz + g.gap + 2 * half;
 g.top = half + (wide ? 34 : 6);
@@ -2183,7 +2232,7 @@ b.addEventListener("click", () => show(i));
 b.addEventListener("pointerenter", (e) => { if (e.pointerType !== "touch" && open < 0) { hot = i; place(); } });
 b.addEventListener("pointerleave", () => { if (hot === i) { hot = -1; place(); } });
 });
-host.addEventListener("keydown", (e) => { if (e.key === "Escape" && open >= 0) show(open); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && open >= 0 && !S.$("dialog[open]")) show(open); });
 pic.addEventListener("keydown", (e) => {
 const v = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!v || !flow) return;
 e.preventDefault(); const k = e.shiftKey ? 24 : 6; at = [S.clamp(at[0] + v[0] * k, 0, n - 1), S.clamp(at[1] + v[1] * k, 0, n - 1)]; look(); needle();
@@ -2273,7 +2322,7 @@ S.run = (name, ...a) => { try { const r = S.mods[name] && S.mods[name](...a); if
 (() => {
 const bar = S.$("#bar"), hero = S.$("#top"), secs = S.$$("main .day, main .night");
 const theme = () => {
-const over = window.scrollY < (window.innerWidth <= 760 ? window.innerHeight * 0.45 : hero.offsetHeight - window.innerHeight * 0.2);
+const over = window.scrollY < (S.narrow(760) ? window.innerHeight * 0.45 : hero.offsetHeight - window.innerHeight * 0.2);
 const y = 40;
 let t = "night";
 for (const s of secs) { const r = s.getBoundingClientRect(); if (r.top <= y && r.bottom > y) t = s.classList.contains("day") ? "day" : "night"; }
@@ -2296,7 +2345,7 @@ requestAnimationFrame(step);
 document.addEventListener("click", (e) => {
 const a = e.target.closest('a[href^="#"]'), t = a && document.getElementById(a.getAttribute("href").slice(1));
 if (!t || S.reduced() || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey) return;
-e.preventDefault(); history.pushState(null, "", a.getAttribute("href"));
+e.preventDefault(); history.pushState(history.state, "", a.getAttribute("href"));
 const H = window.innerHeight, off = t.id === "top" ? 0 : 64, y = Math.max(0, t.getBoundingClientRect().top + window.scrollY - off), d = y - window.scrollY;
 if (Math.abs(d) > 2 * H) window.scrollTo({ top: y - Math.sign(d) * H * 0.6, behavior: "instant" });
 window.scrollTo({ top: y, behavior: "smooth" }); arrive(t, off);
@@ -2309,4 +2358,5 @@ window.addEventListener("scroll", theme, { passive: true });
 window.addEventListener("resize", theme);
 S.run("hero");
 for (const m of Object.keys(S.mods)) if (m !== "hero") S.run(m);
+S.lost.place(arrive);
 })();
