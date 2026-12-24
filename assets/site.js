@@ -11,7 +11,14 @@ S.deg = (r) => (r * 180) / Math.PI;
 S.rad = (d) => (d * Math.PI) / 180;
 S.fmt = (x, d = 0) => (x < 0 ? "\u2212" : "") + Math.abs(x).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
 S.signed = (x, d = 0) => (x >= 0 ? "+" : "\u2212") + Math.abs(x).toFixed(d);
-S.reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+S.keep = (where) => ({
+get(k) { try { return window[where].getItem(k); } catch (e) { return (history.state || {})[k]; } },
+put(k, v) { try { window[where].setItem(k, v); } catch (e) { history.replaceState({ ...history.state, [k]: v }, ""); } },
+});
+S.asked = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+S.motion = S.keep("localStorage").get("synsar-motion") === "on";
+S.reduced = () => S.asked() && !S.motion;
+if (S.motion) document.documentElement.classList.add("moving");
 S.touch = () => window.matchMedia("(pointer: coarse)").matches;
 S.narrow = (w) => window.matchMedia(`(max-width:${w}px)`).matches;
 S.el = (tag, attrs = {}, ...kids) => {
@@ -98,8 +105,7 @@ const io = new IntersectionObserver((es) => f(es[es.length - 1].isIntersecting),
 io.observe(el);
 };
 S.lost = (() => {
-const get = (k) => { try { return sessionStorage.getItem(k); } catch (e) { return (history.state || {})[k]; } };
-const put = (k, v) => { try { sessionStorage.setItem(k, v); } catch (e) { history.replaceState({ ...history.state, [k]: v }, ""); } };
+const { get, put } = S.keep("sessionStorage");
 let timer = 0, counts = false, leaving = false, shown = -1e9;
 document.addEventListener("visibilitychange", () => { if (!document.hidden) shown = performance.now(); });
 const again = () => {
@@ -706,6 +712,12 @@ const range = S.$("#gate-range"), out = S.$("#gate-out"), probe = S.$("#probe"),
 const wm = S.data.wordmark, meta = S.data.hero, base = "worlds/" + meta.id + "/";
 const REST = -55, NEAR = -345, FAR = 345, red = S.reduced(), DAY = [0.906, 0.922, 0.937], NIGHT = [0.031, 0.041, 0.055];
 let st;
+const turn = S.$("#motion");
+if (S.asked() && S.gl.supported) {
+turn.classList.toggle("on", S.motion); turn.setAttribute("aria-label", S.motion ? "Turn motion off" : "Turn motion on"); S.$(".long", turn).textContent = S.motion ? "Turn motion off" : "Turn motion on";
+turn.addEventListener("click", () => { S.keep("localStorage").put("synsar-motion", S.motion ? "off" : "on"); location.reload(); });
+turn.hidden = false; cta.classList.add("with-motion");
+}
 const layout = () => {
 const W = box.clientWidth, H = box.clientHeight, phone = S.narrow(760), l = { backed: false }, more = Math.max(0, H - window.innerHeight);
 l.W = W; l.H = H; l.phone = phone; l.more = more;
@@ -2315,7 +2327,7 @@ S.word = (L, more = "") => { const w = S.data.wordmark, b = w.box; return S.el("
 S.static = (L) => {
 document.documentElement.classList.add("no-gl");
 const p = S.$("#poster");
-p.src = S.url("stage.webp"); p.hidden = false; S.$("#stage-gl").hidden = true; S.$("#gate").hidden = true; S.$("#stage").style.setProperty("--gh", "0px");
+p.src = S.url("stage.webp"); p.hidden = false; S.$("#stage-gl").hidden = true; S.$("#gate").hidden = S.$("#motion").hidden = true; S.$("#stage").style.setProperty("--gh", "0px");
 p.after(S.word(L));
 };
 S.run = (name, ...a) => { try { const r = S.mods[name] && S.mods[name](...a); if (r && r.catch) r.catch((e) => console.error(name, e)); } catch (e) { console.error(name, e); } };
