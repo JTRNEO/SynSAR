@@ -299,7 +299,7 @@ The observed images are not part of this dataset. Both collects are published in
 [Umbra Open Data Program](https://registry.opendata.aws/umbra-open-data/) (CC BY 4.0). The twins are derived from
 [3DBAG](https://docs.3dbag.nl/en/copyright/) (© 3DBAG by tudelft3d and 3DGI, CC BY 4.0; changes: one height and a roof
 label per building, procedural detail added), [BGT](https://api.pdok.nl/lv/bgt/ogc/v1) (from the PDOK service, which
-states CC0 1.0) and [AHN4](https://www.ahn.nl/ahn-4) (CC0 1.0).
+states CC0 1.0) and [AHN4](https://data.overheid.nl/en/dataset/36461-actueel-hoogtebestand-nederland-dsm--ahn4-) (CC0 1.0).
 
 ## Optical images
 
