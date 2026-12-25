@@ -220,10 +220,35 @@ def test_torch_dataset(root):
     from synsar_data.torch_data import RandomCrop, WorldDataset
 
     data = WorldDataset(root, "small", sd.read_split(root, "training_small"), arrays=("sar", "label_map", "height"),
-                        transform=RandomCrop(8, seed=0))
+                        transform=RandomCrop(8))
     assert len(data) == 2
     item = data[0]
     assert item["sar"].shape[-2:] == (8, 8) and item["label_map"].shape[-2:] == (8, 8)
     assert isinstance(item["sar"], torch.Tensor)
     with pytest.raises(KeyError):
         WorldDataset(root, "small", ["small_99999"])
+
+
+class CropPlaces:
+    """for the next test: item ``i`` tells which window of a 512 x 512 image it got"""
+
+    def __init__(self, crop):
+        self.crop = crop
+
+    def __len__(self):
+        return 16
+
+    def __getitem__(self, i):
+        return int(self.crop({"place": np.arange(512 * 512).reshape(512, 512)})["place"][0, 0])
+
+
+def test_random_crop_in_workers():
+    torch = pytest.importorskip("torch")
+    from synsar_data.torch_data import RandomCrop
+
+    loader = torch.utils.data.DataLoader(CropPlaces(RandomCrop(8)), batch_size=1, num_workers=2)
+    torch.manual_seed(5)
+    first, second = [int(x) for x in loader], [int(x) for x in loader]
+    assert len(set(first)) == 16 and set(first) != set(second)          # every worker and every epoch draws its own windows
+    torch.manual_seed(5)
+    assert [int(x) for x in loader] == first

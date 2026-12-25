@@ -108,13 +108,22 @@ pair = sd.crop_pair(world, top=256, left=256, size=512)             # the same w
 For training with PyTorch:
 
 ```python
+import synsar_data as sd
 from torch.utils.data import DataLoader
 from synsar_data.torch_data import RandomCrop, WorldDataset
 
-data = WorldDataset(root, "small", sd.read_split(root, "training_small"),
-                    arrays=("sar", "label_map", "height"), transform=RandomCrop(256))
-loader = DataLoader(data, batch_size=8, shuffle=True, num_workers=8)
+root = "SynSAR"
+
+if __name__ == "__main__":
+    data = WorldDataset(root, "small", sd.read_split(root, "training_small"),
+                        arrays=("sar", "label_map", "height"), transform=RandomCrop(256))
+    loader = DataLoader(data, batch_size=8, shuffle=True, num_workers=8)
+    for samples in loader:
+        ...                            # samples["sar"], samples["label_map"], samples["height"]: 8 × 256 × 256 each
 ```
+
+A script needs the line `if __name__ == "__main__":` when `num_workers` is above 0 and the workers start as new processes
+that import the script again: on macOS, on Windows, and on Linux from Python 3.14 on.
 
 ## Examples
 

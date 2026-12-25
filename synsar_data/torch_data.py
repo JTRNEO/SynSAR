@@ -4,6 +4,9 @@
     ids = synsar_data.read_split(root, "training_small")
     data = WorldDataset(root, "small", ids, arrays=("sar", "label_map", "height"), transform=RandomCrop(256))
     loader = torch.utils.data.DataLoader(data, batch_size=8, shuffle=True, num_workers=8)
+
+With ``num_workers`` above 0, a script has to create and use the loader under ``if __name__ == "__main__":`` wherever
+workers start as new processes: on macOS, on Windows, and on Linux from Python 3.14 on.
 """
 from __future__ import annotations
 
@@ -19,17 +22,18 @@ class RandomCrop:
 
     Padded pixels get ``pad_label`` in integer arrays and NaN in float arrays, and False in the array ``inside``.
     For arrays on the common grid only: the correspondence fields hold positions and need ``synsar_data.crop_pair``.
+    The windows are drawn with PyTorch's random numbers, which ``DataLoader`` seeds separately for every worker and every
+    epoch; ``torch.manual_seed`` makes them repeatable.
     """
 
-    def __init__(self, size: int, pad_label: int = 255, seed: int | None = None):
+    def __init__(self, size: int, pad_label: int = 255):
         self.size, self.pad_label = size, pad_label
-        self.rng = np.random.default_rng(seed)
 
     def __call__(self, item: dict) -> dict:
         n = self.size
         h, w = next(v for v in item.values() if isinstance(v, np.ndarray) and v.ndim >= 2).shape[:2]
-        top = int(self.rng.integers(0, max(h - n, 0) + 1))
-        left = int(self.rng.integers(0, max(w - n, 0) + 1))
+        top = int(torch.randint(max(h - n, 0) + 1, (1,)))
+        left = int(torch.randint(max(w - n, 0) + 1, (1,)))
         out = {}
         for k, v in item.items():
             if not (isinstance(v, np.ndarray) and v.ndim >= 2):

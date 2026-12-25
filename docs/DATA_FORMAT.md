@@ -168,15 +168,19 @@ pixels whose surface differs. `label_map` and `height` describe the SAR date.
 `object_tables`, for example group `building`, kind `chimney`, class `developed/parking`), `vobj_job` (index of the building
 part the object belongs to, −1 for other objects), `vobj_inst` (building instance id, 0 for other objects), `vobj_label`
 (class 1–8), `vobj_n_px` and `vobj_n_px_steep` (visible pixels, and those on steep surfaces), `vobj_h_mean`, `vobj_h_p50`,
-`vobj_h_p95`, `vobj_h_max` (statistics of `view_height` over the object's pixels, m).
+`vobj_h_p95`, `vobj_h_max` (statistics of `view_height` over the object's pixels, m; NaN for the 0.03 % of objects whose
+visible pixels all have an undefined `view_height`).
 
 **Instance table** (`vinst_*`, one entry per building instance visible in the optical image): `vinst_id` (the value in
 `view_inst`), `vinst_n_px`, `vinst_n_px_steep` (visible pixels, and those on facades), `vinst_n_objects_visible`,
 `vinst_n_jobs_visible` (visible objects and building parts), `vinst_footprint_m2` (footprint area),
 `vinst_world_height_m` (design height of the building), `vinst_roof_n_px_nadir`, `vinst_roof_h_p50`, `vinst_roof_h_max`
-(pixels and height of the main roof in the map frame), `vinst_h_mean`, `vinst_h_p50`, `vinst_h_p95`, `vinst_h_max`
-(statistics of `view_height` over the instance's pixels, m), and the bookkeeping columns `vinst_in_scene`,
-`vinst_n_px_on_building_objects`, `vinst_n_px_world_panoptic`, `vinst_n_px_footprint`, `vinst_n_world_entries`.
+(pixels and height of the main roof in the map frame; the heights are NaN where it has no pixel), `vinst_h_mean`,
+`vinst_h_p50`, `vinst_h_p95`, `vinst_h_max` (statistics of `view_height` over the instance's pixels, m),
+`vinst_n_world_entries` (entries of the building in the building list of the world) and `vinst_in_scene` (1 if there is
+such an entry; for the 0.8 % of instances without one, `vinst_footprint_m2` and `vinst_world_height_m` are NaN). Three
+bookkeeping columns carry no further information: `vinst_n_px_on_building_objects` equals `vinst_n_px`, and
+`vinst_n_px_world_panoptic` and `vinst_n_px_footprint` are 0 in every row.
 
 ## Metadata
 
@@ -184,7 +188,7 @@ part the object belongs to, −1 for other objects), `vobj_inst` (building insta
 
 | Field | Content |
 |---|---|
-| `id`, `subset` | world id; `small`, `large`, `second_observations` or `twins` |
+| `id`, `subset` | world id; `small`, `large`, `second_observations` or `twins` (level files: `levels`, see [Simulation levels](#simulation-levels)) |
 | `extent_m`, `pixels`, `pixel_spacing_m` | world size in meters `[east–west, north–south]`, image size `[rows, columns]`, pixel spacing in meters |
 | `sar.mode` | `umbra_spotlight`, `capella_spotlight` or `capella_stripmap` |
 | `sar.polarization` | `HH` or `VV` |
@@ -255,6 +259,11 @@ L0 is an image in map geometry, so it has its own correspondence to the optical 
 correspondences of the world. In 671 small worlds without buildings and with predominantly natural land cover, Ld, L2, L3
 and L4 are one image: their level files hold `L0`, `L1`, `GS` and the correspondence of L0 only, `sar` stands for the four
 traced levels, and `label_sar_dom` is the class map of L1 and GS (`traced_levels_identical` is true).
+
+The `<id>.json` of a level file holds `id` (the id of the world), `subset` (`levels`), `world_subset` (`small` or `large`),
+`pixels`, `pixel_spacing_m`, `levels` (the level images in the file) and `traced_levels_identical`; the acquisition and the
+scene are described in the metadata of the world. The loader and `metadata/index.csv` call the two groups of level files
+`levels_small` and `levels_large`.
 
 ## Second observations
 
